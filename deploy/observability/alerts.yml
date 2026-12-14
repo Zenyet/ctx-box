@@ -1,0 +1,47 @@
+groups:
+  - name: ctx-box
+    rules:
+      - alert: CtxBoxScanFailures
+        expr: sum(rate(ctxbox_scan_runs_total{status="error"}[5m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: ctx-box scans are failing
+          description: A scan finished with an error in the last 5 minutes.
+
+      - alert: CtxBoxScanSlow
+        expr: histogram_quantile(0.95, sum(rate(ctxbox_scan_duration_seconds_bucket[5m])) by (le)) > 5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: ctx-box scan p95 is above 5s
+          description: Scans have been slow for 10 minutes; check session count and disk I/O.
+
+      - alert: CtxBoxScanStuck
+        expr: ctxbox_scan_running > 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: ctx-box has a scan running for 10 minutes
+          description: A scan may be stuck; capture pprof and inspect parse errors.
+
+      - alert: CtxBoxParseErrors
+        expr: sum(rate(ctxbox_scan_errors_total[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: ctx-box session parse errors are elevated
+          description: More than 0.1 errors/s for 5 minutes; check the agent format changes.
+
+      - alert: CtxBoxDetailCacheCold
+        expr: sum(rate(ctxbox_detail_cache_hits_total[5m])) / clamp_min(sum(rate(ctxbox_detail_cache_hits_total[5m])) + sum(rate(ctxbox_detail_cache_misses_total[5m])), 1) < 0.5
+        for: 15m
+        labels:
+          severity: info
+        annotations:
+          summary: ctx-box detail cache hit ratio is below 50%
+          description: Users are waiting on disk reads; check cache size and file churn.
