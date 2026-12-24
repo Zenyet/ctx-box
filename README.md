@@ -113,8 +113,8 @@ MyGo 无需 cgo，可从任意平台交叉编译所有目标。体积上：`mygo
 `.github/workflows/ci.yml` 在 push 到 `main` 和 PR 时跑测试与 vet；`.github/workflows/release.yml` 在推送 `v*` 标签时并行构建 macOS（universal DMG）、Windows（amd64/arm64 安装包）和 Linux（amd64/arm64 的 tar.gz、deb、rpm 及 `install.sh`），并创建 GitHub Release 附带全部产物。
 
 ```bash
-git tag v0.1.1
-git push origin v0.1.1
+git tag v0.1.2
+git push origin v0.1.2
 ```
 
 工作流会校验标签与 `mygo.json` 的版本一致。需要签名的正式发布，配置 Developer ID 与公证凭据后见 [MyGo 发布文档](https://github.com/egoist/mygo/blob/main/docs/github-actions.md)。
