@@ -4,7 +4,7 @@
 
 本地优先的 AI 编码会话浏览器：把散落在各个 agent 自己目录里的对话读出来，统一索引、搜索、阅读，并能把一段历史迁移到另一个 agent 继续。
 
-原生 macOS 应用，[MyGo](https://github.com/egoist/mygo) + Go，无 Web 前端、无后端服务。会话日志不离开本机。
+原生桌面应用（macOS、Windows、Linux），[MyGo](https://github.com/egoist/mygo) + Go，无 Web 前端、无后端服务。会话日志不离开本机。
 
 <img src="resources/icon.png" alt="ctx-box icon" width="96">
 
@@ -52,15 +52,23 @@ flowchart LR
 
 ## 安装
 
-从 [Releases](https://github.com/Zenyet/ctx-box/releases) 下载 `ctx-box-0.1.0-arm64.dmg`，拖入 Applications。
+从 [Releases](https://github.com/Zenyet/ctx-box/releases) 下载对应平台的安装包：
 
-当前构建使用 ad-hoc 签名，未经 Apple 公证。首次打开若被 Gatekeeper 拦截，右键选择「打开」，或执行：
+| 平台 | 安装包 |
+|---|---|
+| macOS 12+ | `ctx-box-<version>.dmg`，拖入 Applications |
+| Windows | `ctx-box-setup-<version>-amd64.exe`、`ctx-box-setup-<version>-arm64.exe` |
+| Linux | `ctx-box_<version>_amd64.deb` / `_arm64.deb`、`ctx-box-<version>-1.x86_64.rpm` / `-1.aarch64.rpm`、`ctx-box-<version>-linux-<arch>.tar.gz` |
+
+macOS 构建使用 ad-hoc 签名，未经 Apple 公证。首次打开若被 Gatekeeper 拦截，右键选择「打开」，或执行：
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/ctx-box.app
 ```
 
-要求 macOS 12 或更高版本。
+Windows 安装包按当前用户安装到 `%LOCALAPPDATA%\Programs\ctx-box`，无需管理员权限；未签名，SmartScreen 会提示。
+
+Linux 包只依赖 GTK 3（原生 UI，不需要 WebKitGTK）。Debian/Ubuntu 用 `sudo apt install ./ctx-box_<version>_amd64.deb`，Fedora 用 `sudo dnf install ./ctx-box-<version>-1.x86_64.rpm`；或把 `install.sh` 与 `ctx-box-<version>-linux-<arch>.tar.gz` 放在同一目录，运行 `sh install.sh`，无需 root，安装到 `~/.local`。
 
 ## 快捷键
 
@@ -87,22 +95,26 @@ go tool mygo vet .    # vet + native UI 生命周期检查
 ```bash
 go tool mygo build                          # 当前平台（默认 darwin/arm64）
 go tool mygo build -platform darwin/universal
+go tool mygo build -platform windows/amd64,windows/arm64,linux/amd64,linux/arm64
 ```
 
 产物在 `build/<platform>/`：
 
-- `ctx-box.app`
-- `ctx-box-<version>-<arch>.dmg`（universal 不带 arch）
+- macOS：`ctx-box.app`、`ctx-box-<version>.dmg`
+- Windows：`ctx-box.exe`、`ctx-box-setup-<version>-<arch>.exe`（需要 NSIS：`brew install makensis` 或 `apt install nsis`）
+- Linux：`ctx-box`、`ctx-box-<version>-linux-<arch>.tar.gz`、`install.sh`、`.deb`、`.rpm`、`PKGBUILD`
+
+MyGo 无需 cgo，可从任意平台交叉编译所有目标。体积上：`mygo.json` 的 `resourcesExclude` 不重复打包已内嵌/生成的 `icon.png` 与 `brand/`；`linux.webview: false` 让 Linux 包只依赖 GTK 3，不再拉入 WebKitGTK。Go 二进制已由 `mygo build` 用 `-s -w -trimpath` 剥离符号与调试信息。
 
 版本号在 `mygo.json` 的 `version`，同时与 `view_settings.go` 的 `appVersion`、`obs.go` 的 `obsVersion` 保持一致。
 
 ## 发布
 
-`.github/workflows/ci.yml` 在 push 到 `main` 和 PR 时跑测试与 vet；`.github/workflows/release.yml` 在推送 `v*` 标签时构建 universal DMG，并创建 GitHub Release 附带产物。
+`.github/workflows/ci.yml` 在 push 到 `main` 和 PR 时跑测试与 vet；`.github/workflows/release.yml` 在推送 `v*` 标签时并行构建 macOS（universal DMG）、Windows（amd64/arm64 安装包）和 Linux（amd64/arm64 的 tar.gz、deb、rpm 及 `install.sh`），并创建 GitHub Release 附带全部产物。
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.1
+git push origin v0.1.1
 ```
 
 工作流会校验标签与 `mygo.json` 的版本一致。需要签名的正式发布，配置 Developer ID 与公证凭据后见 [MyGo 发布文档](https://github.com/egoist/mygo/blob/main/docs/github-actions.md)。

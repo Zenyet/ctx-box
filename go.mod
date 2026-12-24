@@ -3,7 +3,7 @@ module ctx-box
 go 1.27.4
 
 require (
-	github.com/egoist/mygo v0.10.0
+	github.com/egoist/mygo v0.11.1
 	github.com/klauspost/compress v1.20.1
 	github.com/prometheus/client_golang v1.25.0
 	github.com/yuin/goldmark v1.7.8

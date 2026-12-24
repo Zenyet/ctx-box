@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const appVersion = "0.1.0"
+const appVersion = "0.1.1"
 
 // settingsView is the settings window: appearance, sources, data, about.
 func (a *app) settingsView(c *ui.Context) {

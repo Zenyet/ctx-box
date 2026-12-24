@@ -1,6 +1,11 @@
 {
   "name": "ctx-box",
   "identifier": "dev.ctxbox.app",
-  "version": "0.1.0",
-  "out": "build"
+  "version": "0.1.1",
+  "out": "build",
+  "resourcesExclude": ["icon.png", "brand"],
+  "linux": {
+    "webview": false,
+    "comment": "Local-first AI coding session browser"
+  }
 }

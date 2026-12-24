@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  prepare:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -26,21 +26,70 @@ jobs:
         run: test "$GITHUB_REF_NAME" = "v$(jq -r .version mygo.json)"
       - name: Test
         run: go test ./...
-      - name: Build universal app and disk image
-        run: go tool mygo build -platform darwin/universal
+      - name: Create the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" \
+              --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
+          fi
+
+  build:
+    needs: prepare
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            platform: darwin/universal
+            artifact: |
+              build/darwin-*/*.dmg
+            assets: build/*/*.dmg
+          - name: Windows
+            os: ubuntu-latest
+            platform: windows/amd64,windows/arm64
+            artifact: |
+              build/windows-*/*-setup-*.exe
+            assets: build/windows-*/*-setup-*.exe
+          - name: Linux
+            os: ubuntu-latest
+            platform: linux/amd64,linux/arm64
+            artifact: |
+              build/linux-*/*.tar.gz
+              build/linux-*/*.deb
+              build/linux-*/*.rpm
+              build/linux-amd64/install.sh
+            assets: build/linux-*/*.tar.gz build/linux-*/*.deb build/linux-*/*.rpm build/linux-amd64/install.sh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install NSIS, for the Windows installers
+        if: matrix.name == 'Windows'
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Build
+        run: go tool mygo build -platform "${{ matrix.platform }}"
       - uses: actions/upload-artifact@v7
         with:
-          name: ctx-box-dmg
-          path: build/**/*.dmg
+          name: ctx-box-${{ matrix.name }}
+          path: ${{ matrix.artifact }}
           if-no-files-found: error
       - name: Publish the release
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" build/*/*.dmg --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" build/*/*.dmg \
-              --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
+          shopt -s nullglob
+          files=( ${{ matrix.assets }} )
+          if (( ${#files[@]} == 0 )); then
+            echo "no release assets for ${{ matrix.name }}" >&2
+            exit 1
           fi
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
