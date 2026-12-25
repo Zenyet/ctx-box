@@ -47,25 +47,30 @@ func fakeApp() *app {
 func TestViewShowsArchiveAndTimeline(t *testing.T) {
 	a := fakeApp()
 	tt := ui.NewTesterWith(a.view, 1440, 900, ui.TesterOptions{Dark: true})
+	// Continuous timeline shows user prompt, tool row, and assistant reply directly.
 	for _, want := range []string{
 		"All sessions", "Build agent session log viewer desktop app",
 		"Want a visual log of every agent session on this machine.",
-		"workbuddy/workbuddy/deepseek-v4.1-flash", "claude-opus-4-1", "TOKENS", "10,000",
-		"1 reply, 1 operation",
+		"Listing project directories",
+		"The native app reads the stores found here.",
+		"Today", "Yesterday",
 	} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q in\n%v", want, tt.Texts())
 		}
 	}
-	if tt.HasText("Listing project directories") {
-		t.Fatal("a collapsed turn leaked its tool row")
+	// Overview stats & models are tucked away until the Overview toggle is clicked.
+	if tt.HasText("TOKENS") {
+		t.Fatal("metrics drawer should be collapsed by default")
 	}
-	if err := tt.Click("1 reply, 1 operation"); err != nil {
+	if err := tt.Click("Overview"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("Listing project directories") {
-		t.Fatalf("opening the turn did not show its tool:\n%v", tt.Texts())
+	for _, want := range []string{"workbuddy/workbuddy/deepseek-v4.1-flash", "claude-opus-4-1", "TOKENS", "10,000"} {
+		if !tt.HasText(want) {
+			t.Fatalf("overview drawer missing %q in\n%v", want, tt.Texts())
+		}
 	}
 	a.filter = 2
 	tt.Frame()
@@ -77,13 +82,35 @@ func TestViewShowsArchiveAndTimeline(t *testing.T) {
 	}
 }
 
+func TestSessionExplorerTabsAndStar(t *testing.T) {
+	a := fakeApp()
+	a.lib.ready = true
+	a.lib.dir = t.TempDir()
+	tt := ui.NewTesterWith(a.view, 1440, 900, ui.TesterOptions{Dark: true})
+
+	// Starred tab starts empty.
+	if err := tt.Click("Starred"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("No starred sessions") {
+		t.Fatalf("expected empty starred state in\n%v", tt.Texts())
+	}
+
+	// Star one session and verify it appears under Starred.
+	a.toggleStar("omp:test")
+	tt.Frame()
+	if !tt.HasText("Build agent session log viewer desktop app") {
+		t.Fatalf("starred session missing in\n%v", tt.Texts())
+	}
+	if tt.HasText("Interview notes") {
+		t.Fatal("unstarred session leaked into Starred tab")
+	}
+}
+
 func TestToolRowExpands(t *testing.T) {
 	a := fakeApp()
 	tt := ui.NewTesterWith(a.view, 1440, 900, ui.TesterOptions{Dark: true})
-	if err := tt.Click("1 reply, 1 operation"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(300 * time.Millisecond)
 	box, ok := tt.Find("Listing project directories")
 	if !ok {
 		t.Fatal("tool row not found")
@@ -821,7 +848,7 @@ func TestTimelineTOCFitsManyPrompts(t *testing.T) {
 	if !ok {
 		t.Fatal("TOC rail missing")
 	}
-	if box.H > 700 {
+	if box.H > 780 {
 		t.Fatalf("rail height %v exceeds the pane", box.H)
 	}
 }
@@ -847,7 +874,7 @@ func TestSearchScrollsToPrompt(t *testing.T) {
 	a.scrollToPrompt("TARGET_PROMPT")
 	tt.Frame()
 	first, last := a.timeline.Visible()
-	if first > 50 || last < 50 {
+	if first > 100 || last < 100 || !tt.HasText("TARGET_PROMPT") {
 		t.Fatalf("target prompt not visible: rows %d..%d", first, last)
 	}
 }

@@ -11,6 +11,8 @@ import (
 	"github.com/yuin/goldmark/extension"
 	extast "github.com/yuin/goldmark/extension/ast"
 	mdtext "github.com/yuin/goldmark/text"
+
+	"ctx-box/locales"
 )
 
 // markdownParser renders assistant replies. GFM adds the tables, task
@@ -92,8 +94,8 @@ func (a *app) mdBlock(c *ui.Context, s skin, n ast.Node, source []byte, size flo
 		a.mdList(c, s, n, source, size, color)
 
 	case *ast.Blockquote:
-		box := ui.Column(c).Padding(8, 12).Radius(8).Gap(6).
-			Background(s.wafer)
+		box := ui.Column(c).Padding(8, 12).Radius(7).Gap(6).
+			Background(s.userSurface).Border(1, s.hairline)
 		box.Children(func() {
 			a.mdBlocks(c, s, n, source, size, s.textSoft)
 		})
@@ -264,41 +266,43 @@ func (a *app) mdCodeBlock(c *ui.Context, s skin, lang, code string) {
 	if strings.TrimSpace(code) == "" {
 		return
 	}
-	col := ui.Column(c).Gap(4)
-	col.Children(func() {
-		head := ui.Row(c).Gap(7).AlignItems(ui.Center)
+	box := ui.Column(c).Radius(8).Clip().Background(s.well).Border(1, s.hairline)
+	box.Children(func() {
+		head := ui.Row(c).Height(28).Padding(0, 10).Gap(7).AlignItems(ui.Center).
+			BorderWidth(0, 0, 1, 0).BorderColor(s.hairline)
 		head.Children(func() {
-			label := strings.ToUpper(strings.TrimSpace(lang))
+			label := strings.ToLower(strings.TrimSpace(lang))
 			if label == "" {
-				label = "CODE"
+				label = strings.ToLower(locales.T("CODE"))
 			}
-			eyebrowText(c, s, label)
+			ui.Text(c, label).Font("monospace").FontSize(10.5).TextColor(s.textMuted).SingleLine()
 			ui.Spacer(c)
 			copyKey := "code/" + shortKey(code)
 			copied := a.copiedKey == copyKey
-			tip := "Copy code"
+			tip := locales.T("Copy code")
 			if copied {
-				tip = "Copied"
+				tip = locales.T("Copied")
 			}
-			copy := ui.Button(c, "").Size(20, 20).Padding(0).Radius(5).
+			copyBtn := ui.Button(c, "").Size(20, 20).Padding(0).Radius(4).
 				Background(ui.Transparent).Border(1, ui.Transparent).
 				Label(tip).Tooltip(tip)
-			if copy.Hovered() {
-				copy.Background(s.ghost).Border(1, s.hairline)
+			if copyBtn.Hovered() {
+				copyBtn.Background(s.ghost).Border(1, s.hairline)
 			}
-			copy.Children(func() {
+			copyBtn.Children(func() {
 				if copied {
 					ui.Icon(c, iconCheck).FontSize(10).TextColor(s.success)
 					return
 				}
 				ui.Icon(c, iconCopy).FontSize(10).TextColor(s.textMuted)
 			})
-			if copy.Clicked() {
+			if copyBtn.Clicked() {
 				mygo.Clipboard.WriteText(code)
 				a.markCopied(copyKey)
 			}
 		})
-		a.codeWell(c, s, code)
+		ui.Text(c, code).Font("monospace").FontSize(11.5).LineHeight(1.52).
+			TextColor(s.textSoft).Padding(10, 12).MaxLines(60)
 	})
 }
 

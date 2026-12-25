@@ -4,16 +4,19 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// skin is the Frosted Solid Glass v2 palette of one appearance: smoked
-// quartz in the dark, frosted silver in the light.
+// skin is the color and surface palette of one appearance: refined dark
+// graphite in dark mode, crisp neutral light surfaces in light mode.
 type skin struct {
 	dark bool
 
-	canvas      ui.Color
-	glass       ui.Color
-	glassHigh   ui.Color
+	canvas      ui.Color // main reader canvas
+	panel       ui.Color // middle session explorer surface
+	sidebar     ui.Color // left navigation rail surface
+	glass       ui.Color // elevated chrome / titlebar
+	glassHigh   ui.Color // popover / dialog surface
 	menu        ui.Color
-	well        ui.Color
+	well        ui.Color // recessed inputs & code wells
+	userSurface ui.Color // subtle tint for user messages
 	wafer       ui.Color
 	waferHover  ui.Color
 	waferActive ui.Color
@@ -37,52 +40,58 @@ type skin struct {
 func smokedQuartz() skin {
 	return skin{
 		dark:          true,
-		canvas:        ui.Hex("#0A0C10"),
-		glass:         ui.Hex("#12151C"),
-		glassHigh:     ui.Hex("#161A23"),
-		menu:          ui.Hex("#18191D"),
-		well:          ui.RGBA(0, 0, 0, 0.24),
-		wafer:         ui.RGBA(255, 255, 255, 0.06),
-		waferHover:    ui.RGBA(255, 255, 255, 0.095),
-		waferActive:   ui.RGBA(255, 255, 255, 0.08),
-		text:          ui.Hex("#EEF1F6"),
-		textSoft:      ui.Hex("#969DAA"),
-		textMuted:     ui.Hex("#666C7A"),
-		hairline:      ui.RGBA(255, 255, 255, 0.048),
-		hairlineHover: ui.RGBA(255, 255, 255, 0.085),
-		rimWell:       ui.RGBA(255, 255, 255, 0.035),
-		specular:      ui.RGBA(255, 255, 255, 0.12),
-		accent:        ui.Hex("#4F93F9"),
-		success:       ui.Hex("#4CC38A"),
-		warning:       ui.Hex("#E3A455"),
-		danger:        ui.Hex("#F0616A"),
-		ghost:         ui.RGBA(255, 255, 255, 0.04),
+		canvas:        ui.Hex("#0E1015"),
+		panel:         ui.Hex("#12151C"),
+		sidebar:       ui.Hex("#0C0E13"),
+		glass:         ui.Hex("#13161E"),
+		glassHigh:     ui.Hex("#191D27"),
+		menu:          ui.Hex("#1A1D24"),
+		well:          ui.RGBA(255, 255, 255, 0.036),
+		userSurface:   ui.RGBA(255, 255, 255, 0.042),
+		wafer:         ui.RGBA(255, 255, 255, 0.052),
+		waferHover:    ui.RGBA(255, 255, 255, 0.085),
+		waferActive:   ui.RGBA(255, 255, 255, 0.10),
+		text:          ui.Hex("#ECEFF4"),
+		textSoft:      ui.Hex("#9EA6B6"),
+		textMuted:     ui.Hex("#6C7486"),
+		hairline:      ui.RGBA(255, 255, 255, 0.072),
+		hairlineHover: ui.RGBA(255, 255, 255, 0.135),
+		rimWell:       ui.RGBA(255, 255, 255, 0.06),
+		specular:      ui.RGBA(255, 255, 255, 0.09),
+		accent:        ui.Hex("#4E90F8"),
+		success:       ui.Hex("#47BE86"),
+		warning:       ui.Hex("#E0A24F"),
+		danger:        ui.Hex("#EB6069"),
+		ghost:         ui.RGBA(255, 255, 255, 0.048),
 	}
 }
 
 func frostedSilver() skin {
 	return skin{
 		dark:          false,
-		canvas:        ui.Hex("#EEF0F4"),
-		glass:         ui.Hex("#FFFFFF"),
+		canvas:        ui.Hex("#FFFFFF"),
+		panel:         ui.Hex("#F6F7F9"),
+		sidebar:       ui.Hex("#EFF1F5"),
+		glass:         ui.Hex("#F6F7F9"),
 		glassHigh:     ui.Hex("#FFFFFF"),
 		menu:          ui.Hex("#FFFFFF"),
-		well:          ui.RGBA(15, 23, 42, 0.042),
-		wafer:         ui.RGBA(255, 255, 255, 0.76),
-		waferHover:    ui.RGBA(255, 255, 255, 0.92),
-		waferActive:   ui.RGBA(255, 255, 255, 0.88),
-		text:          ui.Hex("#161B26"),
-		textSoft:      ui.Hex("#5F6777"),
-		textMuted:     ui.Hex("#8A92A1"),
-		hairline:      ui.RGBA(15, 23, 42, 0.055),
-		hairlineHover: ui.RGBA(15, 23, 42, 0.09),
-		rimWell:       ui.RGBA(15, 23, 42, 0.05),
-		specular:      ui.RGBA(255, 255, 255, 0.9),
-		accent:        ui.Hex("#1D74EC"),
-		success:       ui.Hex("#1D9A64"),
+		well:          ui.RGBA(15, 23, 42, 0.04),
+		userSurface:   ui.Hex("#F5F7FA"),
+		wafer:         ui.RGBA(15, 23, 42, 0.045),
+		waferHover:    ui.RGBA(15, 23, 42, 0.07),
+		waferActive:   ui.Hex("#FFFFFF"),
+		text:          ui.Hex("#151922"),
+		textSoft:      ui.Hex("#4E5668"),
+		textMuted:     ui.Hex("#7D8596"),
+		hairline:      ui.RGBA(15, 23, 42, 0.085),
+		hairlineHover: ui.RGBA(15, 23, 42, 0.145),
+		rimWell:       ui.RGBA(15, 23, 42, 0.075),
+		specular:      ui.RGBA(255, 255, 255, 0.85),
+		accent:        ui.Hex("#1B6FE8"),
+		success:       ui.Hex("#1A9560"),
 		warning:       ui.Hex("#B7771B"),
 		danger:        ui.Hex("#C9404A"),
-		ghost:         ui.RGBA(15, 23, 42, 0.07),
+		ghost:         ui.RGBA(15, 23, 42, 0.055),
 	}
 }
 
@@ -205,25 +214,18 @@ func (s skin) sunk(e ui.Element) ui.Element {
 	return e.Background(s.well)
 }
 
-// chosen is the clean wafer selection of a row or pill.
+// chosen is the clean selection highlight of a row or pill.
 func (s skin) chosen(e ui.Element) ui.Element {
-	return e.Background(s.waferActive).Border(1, s.hairline).
-		InsetShadow(0, 0.5, 0, 0, s.specular)
+	return e.Background(s.waferActive).Border(1, s.hairline)
 }
 
 // popover is a floating, opaque surface for content that must stay
 // readable over the page: anchored results and menus, not dialogs.
 func (s skin) popover(e ui.Element) ui.Element {
-	top, bottom := s.glassHigh, s.glass
-	if !s.dark {
-		top, bottom = ui.Hex("#FFFFFF"), ui.Hex("#F7F9FC")
-	}
 	return e.
-		Background(bottom).
-		Gradient(top, bottom, 165).
-		Border(1, ui.Transparent).
-		BorderLinearGradient(s.grazing()).
-		Shadow(0, 18, 42, -12, s.ambient())
+		Background(s.glassHigh).
+		Border(1, s.hairlineHover).
+		Shadow(0, 12, 32, -8, s.ambient())
 }
 
 // eyebrow is a small etched uppercase label.

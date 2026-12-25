@@ -7,5 +7,9 @@
   "linux": {
     "webview": false,
     "comment": "Local-first AI coding session browser"
+  },
+  "i18n": {
+    "dir": "locales",
+    "source": "en"
   }
 }

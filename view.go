@@ -4,11 +4,13 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo/ui"
+
+	"ctx-box/locales"
 )
 
 const (
-	sidebarWidth  float32 = 72
-	sessionsWidth float32 = 342
+	sidebarWidth  float32 = 58
+	sessionsWidth float32 = 316
 )
 
 // view builds the window from the app's state, for every frame.
@@ -21,20 +23,9 @@ func (a *app) view(c *ui.Context) {
 	}
 
 	bar := c.TitleBar()
-	titleH := max(bar.Height, float32(52))
+	titleH := max(bar.Height, float32(46))
 
-	root := ui.Column(c).Fill().Gradient(s.canvas.Mix(s.glassHigh, 0.22), s.canvas, 180)
-
-	// A quiet wash of LED light above the window, under everything else.
-	w, _ := c.Size()
-	ui.Box(c).Absolute().Top(-220).Left(w/2-360).Size(720, 400).PassThrough().
-		RadialGradient(ui.RadialGradient{
-			Center: ui.Point{X: 0.5, Y: 0.5},
-			Stops: []ui.GradientStop{
-				{Color: s.accent.Alpha(0.03), At: 0},
-				{Color: s.accent.Alpha(0), At: 1},
-			},
-		})
+	root := ui.Column(c).Fill().Background(s.canvas)
 
 	root.Children(func() {
 		a.titlebar(c, s, bar, titleH)
@@ -55,6 +46,10 @@ func (a *app) view(c *ui.Context) {
 	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyM) {
 		a.openMigrate()
 	}
+	if c.Shortcut(ui.Cmd, ui.KeyF) {
+		a.sessionQueryHandle.Focus(c)
+		a.sessionQueryHandle.SelectAll(c)
+	}
 }
 
 // titlebar draws the window's own bar under the system window controls.
@@ -64,28 +59,26 @@ func (a *app) titlebar(c *ui.Context, s skin, bar ui.TitleBar, height float32) {
 		Gap(10).
 		BorderWidth(0, 0, 1, 0).
 		BorderColor(s.hairline).
-		Gradient(s.glass.Mix(ui.RGBA(255, 255, 255, 0.06), 0.4).Alpha(0.62), s.glass.Alpha(0.34), 165).
+		Background(s.sidebar).
 		DragWindow()
 	row.Children(func() {
 		ui.Spacer(c)
 
-		pill := ui.Row(c).Height(22).Padding(0, 8).Gap(6).Radius(999).
-			Background(s.wafer).Border(1, s.hairline)
-		pill.Children(func() {
-			led(c, s.accent)
-			ui.Text(c, "local only").FontSize(10).TextColor(s.textMuted).SingleLine()
+		local := ui.Row(c).Height(22).Padding(0, 8).Gap(5).Radius(6).AlignItems(ui.Center)
+		local.Children(func() {
+			led(c, s.success)
+			ui.Text(c, locales.T("local only")).FontSize(10.5).TextColor(s.textMuted).SingleLine()
 		})
 
-		if iconButton(c, s, "settings", iconGear, "Settings") || c.Shortcut(ui.Cmd, ui.KeyComma) {
+		if iconButton(c, s, "settings", iconGear, locales.T("Settings")) || c.Shortcut(ui.Cmd, ui.KeyComma) {
 			a.openSettings()
 		}
 
-		// The search field centers on the window, not on the room the
-		// right-hand controls leave.
+		// The global search field centers on the window.
 		width, _ := c.Size()
 		searchW := searchWidth(c)
 		left := (width - searchW) / 2
-		ui.Box(c).Absolute().Left(left).Top((height-30)/2).Size(searchW, 30).
+		ui.Box(c).Absolute().Left(left).Top((height-28)/2).Size(searchW, 28).
 			Children(func() { a.searchBar(c, s) })
 	})
 }
@@ -153,7 +146,7 @@ func (a *app) searchBar(c *ui.Context, s skin) {
 	}
 	a.searchWasFocused = focused
 
-	field := ui.Row(c).Height(30).Padding(0, 9).Gap(8).Radius(8).Width(width).
+	field := ui.Row(c).Height(28).Padding(0, 9).Gap(7).Radius(7).Width(width).
 		Background(s.well).Border(1, s.rimWell).Bind(&a.searchField)
 	if focused {
 		field.Border(1, s.accent.Alpha(0.3))
@@ -165,7 +158,7 @@ func (a *app) searchBar(c *ui.Context, s skin) {
 		}
 		ui.Icon(c, iconSearch).FontSize(13).TextColor(searchColor)
 		input := ui.TextInput(c, &a.paletteQuery).Bind(&a.searchHandle).
-			Placeholder("Search").Label("Search").
+			Placeholder(locales.T("Search")).Label(locales.T("Search")).
 			Search().FontSize(12).Background(ui.Transparent).Border(0, ui.Transparent).
 			Padding(0).Grow(1)
 		if input.Changed() {
@@ -189,7 +182,7 @@ func (a *app) searchBar(c *ui.Context, s skin) {
 		}
 		clear := ui.Button(c, "").Size(18, 18).Padding(0).Radius(5).KeepFocus().
 			Background(ui.Transparent).Border(0, ui.Transparent).
-			Label("Clear search").Tooltip("Clear search")
+			Label(locales.T("Clear search")).Tooltip(locales.T("Clear search"))
 		clear.Children(func() {
 			ui.Icon(c, iconClose).FontSize(10).TextColor(s.textMuted)
 		})
@@ -241,16 +234,15 @@ func iconButton(c *ui.Context, s skin, key string, icon *ui.SVG, tip string) boo
 // with an app image or a line icon. It is the same tile used by Settings'
 // terminal picker, the timeline filter and the sidebar rail.
 func tilePlate(c *ui.Context, s skin, key, label string, selected bool, size float32, onClick func()) ui.Element {
-	e := ui.ButtonBase(c.Key(key)).Size(size, size).Center().Radius(size * 0.25)
+	e := ui.ButtonBase(c.Key(key)).Size(size, size).Center().Radius(8)
 	hovered := e.Hovered()
 	switch {
 	case selected:
-		e.Background(s.waferActive).Border(1, s.hairline).
-			InsetShadow(0, 0.5, 0, 0, s.specular)
+		e.Background(s.waferActive).Border(1, s.hairlineHover)
 	case hovered:
-		e.Background(s.ghost).Border(1, s.hairline)
+		e.Background(s.ghost).Border(1, ui.Transparent)
 	default:
-		e.Background(s.wafer.Alpha(0.5)).Border(1, ui.Transparent)
+		e.Background(ui.Transparent).Border(1, ui.Transparent)
 	}
 	e.Tooltip(label).Label(label)
 	if e.Clicked() && onClick != nil {
@@ -311,14 +303,14 @@ func chip(c *ui.Context, s skin, text string) ui.Element {
 func migratedChip(c *ui.Context, s skin, from string) ui.Element {
 	e := ui.Row(c).Height(18).Padding(0, 6).Gap(4).Radius(5).AlignItems(ui.Center).
 		Background(s.wafer).Border(1, s.hairline).
-		Tooltip("Migrated from " + agentName(from))
+		Tooltip(locales.Tf("Migrated from %s", agentName(from)))
 	e.Children(func() {
 		if logo := agentLogo(from); logo != nil {
 			ui.Icon(c, logo).FontSize(10).TextColor(s.agentColor(from))
 		} else {
 			ui.Text(c, codeAgent(from)).FontSize(8.5).TextColor(s.textMuted)
 		}
-		ui.Text(c, "migrated").FontSize(9.5).TextColor(s.textMuted).SingleLine()
+		ui.Text(c, locales.T("migrated")).FontSize(9.5).TextColor(s.textMuted).SingleLine()
 	})
 	return e
 }

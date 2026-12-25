@@ -1,0 +1,7 @@
+{
+  "@@locale": "en",
+  "appName": "ctx-box",
+  "@appName": {
+    "description": "The application's name."
+  }
+}

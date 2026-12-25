@@ -1,10 +1,13 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
+	"ctx-box/locales"
 )
 
 // openMigrate prepares the dialog for the selected session.
@@ -213,18 +216,18 @@ func (a *app) migrateDialog(c *ui.Context, s skin) {
 
 	ui.DialogBase(c, &a.migrateOpen, func(backdrop, panel ui.Element) {
 		backdrop.Background(s.scrim())
-		panel.Width(640).MaxWidthPercent(94).Padding(22).Gap(14).Radius(16).Clip().Label("Migrate history")
+		panel.Width(640).MaxWidthPercent(94).Padding(22).Gap(14).Radius(16).Clip().Label(locales.T("Migrate history"))
 		a.dialogSurface(panel, s)
 		panel.Children(func() {
 			head := ui.Row(c).Gap(16).AlignItems(ui.Start)
 			head.Children(func() {
 				ui.Column(c).Gap(4).Grow(1).Children(func() {
-					eyebrowText(c, s, "PORTABLE HISTORY")
-					ui.Text(c, "Move history to another agent").FontSize(21).Bold().LetterSpacing(-0.5)
-					ui.Text(c, "Pick the scope, pick a destination, then review what is written. The source files are read-only.").
+					eyebrowText(c, s, locales.T("PORTABLE HISTORY"))
+					ui.Text(c, locales.T("Move history to another agent")).FontSize(21).Bold().LetterSpacing(-0.5)
+					ui.Text(c, locales.T("Pick the scope, pick a destination, then review what is written. The source files are read-only.")).
 						FontSize(12).TextColor(s.textSoft).LineHeight(1.55)
 				})
-				if iconButton(c, s, "migrate-close", iconClose, "Close") {
+				if iconButton(c, s, "migrate-close", iconClose, locales.T("Close")) {
 					a.migrateOpen = false
 				}
 			})
@@ -249,29 +252,29 @@ func (a *app) migrateDialog(c *ui.Context, s skin) {
 					if a.migrateTotal > 0 {
 						pct = float64(a.migrateDone) / float64(a.migrateTotal)
 					}
-					ui.Progress(c, pct).Label("Writing migrated sessions")
-					ui.Text(c, fmt.Sprintf("%d of %d", a.migrateDone, a.migrateTotal)).
+					ui.Progress(c, pct).Label(locales.T("Writing migrated sessions"))
+					ui.Text(c, locales.Tf("%d of %d", a.migrateDone, a.migrateTotal)).
 						FontSize(10.5).TextColor(s.textMuted).FontFeatures("tnum")
 				}
 				ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 					if !a.migrating {
-						if ui.Button(c, "Cancel").Height(30).Padding(0, 13).Radius(8).Clicked() {
+						if ui.Button(c, locales.T("Cancel")).Height(30).Padding(0, 13).Radius(8).Clicked() {
 							a.migrateOpen = false
 						}
 					}
-					label := fmt.Sprintf("Migrate %d to %s", count, agentName(a.migrateTarget))
+					label := locales.Tf("Migrate %d to %s", count, agentName(a.migrateTarget))
 					if count == 1 {
-						label = "Migrate to " + agentName(a.migrateTarget)
+						label = locales.Tf("Migrate to %s", agentName(a.migrateTarget))
 					}
 					if a.migrateScope == 0 && a.migrateSelReady && totalPrompts > 1 {
 						if selectedPromptCount == 0 {
-							label = "Select prompts"
+							label = locales.T("Select prompts")
 						} else if selectedPromptCount < totalPrompts {
-							label = fmt.Sprintf("Migrate %s to %s", plural(selectedPromptCount, "prompt", "prompts"), agentName(a.migrateTarget))
+							label = locales.Tf("Migrate %s to %s", plural(selectedPromptCount, "prompt", "prompts"), agentName(a.migrateTarget))
 						}
 					}
 					if a.migrating {
-						label = fmt.Sprintf("Migrating %d%%", progressPercent(ScanProgress{Done: a.migrateDone, Total: a.migrateTotal}))
+						label = locales.Tf("Migrating %d%%", progressPercent(ScanProgress{Done: a.migrateDone, Total: a.migrateTotal}))
 					}
 					blocked := a.migrating || a.migrateTarget == sess.Agent || count == 0 || a.migrateLoading
 					if a.migrateScope == 0 && a.migrateSelReady && totalPrompts > 0 && selectedPromptCount == 0 {
@@ -290,7 +293,7 @@ func (a *app) migrateDialog(c *ui.Context, s skin) {
 
 func (a *app) migrateSourceSection(c *ui.Context, s skin, sess Session, sourceCount, count int, prompts, ops, tokens int64) {
 	ui.Column(c).Gap(8).Children(func() {
-		migrateStep(c, s, "1", "SOURCE")
+		migrateStep(c, s, "1", locales.T("SOURCE"))
 		card := ui.Column(c).Padding(10, 12).Gap(10).Radius(10)
 		s.raised(card)
 		card.Children(func() {
@@ -303,26 +306,26 @@ func (a *app) migrateSourceSection(c *ui.Context, s skin, sess Session, sourceCo
 						sourceName = agentName(sess.Agent)
 					}
 					if a.migrateScope == 1 {
-						title = sourceName + " history"
+						title = locales.Tf("%s history", sourceName)
 					}
 					if title == "" {
-						title = "Untitled session"
+						title = locales.T("Untitled session")
 					}
 					ui.Text(c, title).FontSize(12.5).FontWeight(600).SingleLine()
 					sub := sourceName
 					if a.migrateScope == 1 {
-						sub = fmt.Sprintf("%d sessions from this agent", sourceCount)
+						sub = locales.Tn(sourceCount, "%d session from this agent", "%d sessions from this agent")
 					}
 					ui.Text(c, sub).FontSize(10.5).TextColor(s.textMuted).SingleLine()
 				})
-				chip(c, s, "source")
+				chip(c, s, locales.T("source"))
 			})
 
 			if sourceCount > 1 {
-				labels := []string{"This session", fmt.Sprintf("All %d sessions", sourceCount)}
+				labels := []string{locales.T("This session"), locales.Tf("All %d sessions", sourceCount)}
 				seg := ui.SegmentedBase(c.Key("migrate-scope"), &a.migrateScope, 2)
 				seg.Track.Padding(3).Gap(1).Radius(9).FillEqually().
-					Background(s.well).Border(1, s.rimWell).Label("Migration scope")
+					Background(s.well).Border(1, s.rimWell).Label(locales.T("Migration scope"))
 				seg.Track.Children(func() {
 					for i, label := range labels {
 						item := seg.Segment(i).Padding(4, 8).Radius(7)
@@ -341,11 +344,11 @@ func (a *app) migrateSourceSection(c *ui.Context, s skin, sess Session, sourceCo
 			}
 
 			ui.Row(c).Wrap().GapX(6).GapY(6).Children(func() {
-				migrateMetric(c, s, "SESSIONS", fmt.Sprint(count))
-				migrateMetric(c, s, "PROMPTS", exactNum(prompts))
-				migrateMetric(c, s, "OPERATIONS", exactNum(ops))
+				migrateMetric(c, s, locales.T("SESSIONS"), fmt.Sprint(count))
+				migrateMetric(c, s, locales.T("PROMPTS"), exactNum(prompts))
+				migrateMetric(c, s, locales.T("OPERATIONS"), exactNum(ops))
 				if tokens > 0 {
-					migrateMetric(c, s, "TOKENS", exactNum(tokens))
+					migrateMetric(c, s, locales.T("TOKENS"), exactNum(tokens))
 				}
 			})
 
@@ -363,7 +366,7 @@ func (a *app) migratePromptPicker(c *ui.Context, s skin) {
 		row := ui.Row(c).Gap(8).AlignItems(ui.Center)
 		row.Children(func() {
 			ui.Progress(c, -1).Width(70)
-			ui.Text(c, "Reading prompts…").FontSize(10.5).TextColor(s.textMuted)
+			ui.Text(c, locales.T("Reading prompts…")).FontSize(10.5).TextColor(s.textMuted)
 		})
 		return
 	}
@@ -373,14 +376,14 @@ func (a *app) migratePromptPicker(c *ui.Context, s skin) {
 	selected := a.selectedPrompts()
 	head := ui.Row(c).Gap(8).AlignItems(ui.Center)
 	head.Children(func() {
-		eyebrowText(c, s, "PROMPTS")
-		ui.Text(c, fmt.Sprintf("%d of %d", selected, len(prompts))).
+		eyebrowText(c, s, locales.T("PROMPTS"))
+		ui.Text(c, locales.Tf("%d of %d", selected, len(prompts))).
 			FontSize(9.5).TextColor(s.textMuted).FontFeatures("tnum")
 		ui.Spacer(c)
 		for _, choice := range []struct {
 			label string
 			on    bool
-		}{{"Select all", true}, {"Clear", false}} {
+		}{{locales.T("Select all"), true}, {locales.T("Clear"), false}} {
 			choice := choice
 			btn := ui.Button(c, choice.label).FontSize(9.5).Height(18).Padding(0, 5).Radius(4).
 				Background(ui.Transparent).Border(1, ui.Transparent).TextColor(s.textMuted)
@@ -409,7 +412,7 @@ func (a *app) migratePromptPicker(c *ui.Context, s skin) {
 			checked := *ptr
 			row := ui.CheckboxBase(c.Key(fmt.Sprintf("migrate-prompt/%d", p.Seq)), ptr).
 				Padding(4, 6).Gap(8).Radius(7).AlignItems(ui.Center).
-				Label(fmt.Sprintf("Prompt %d: %s", i+1, truncateRunes(oneLine(p.Text), 80)))
+				Label(locales.Tf("Prompt %d: %s", i+1, truncateRunes(oneLine(p.Text), 80)))
 			if row.Hovered() {
 				row.Background(s.ghost)
 			}
@@ -438,7 +441,7 @@ func (a *app) migratePromptPicker(c *ui.Context, s skin) {
 
 func (a *app) migrateTargetSection(c *ui.Context, s skin, targets []string) {
 	ui.Column(c).Gap(8).Children(func() {
-		migrateStep(c, s, "2", "TARGET")
+		migrateStep(c, s, "2", locales.T("TARGET"))
 		row := ui.Row(c).Gap(8).AlignItems(ui.Stretch)
 		row.Children(func() {
 			for _, target := range targets {
@@ -446,7 +449,7 @@ func (a *app) migrateTargetSection(c *ui.Context, s skin, targets []string) {
 				selected := a.migrateTarget == target
 				card := ui.ButtonBase(c.Key("migrate-target/"+target)).
 					Padding(10, 11).Gap(8).Radius(10).Grow(1).AlignItems(ui.Start).
-					Label("Migrate to " + agentName(target))
+					Label(locales.Tf("Migrate to %s", agentName(target)))
 				if selected {
 					s.chosen(card)
 					card.Border(1, s.hairlineHover)
@@ -468,10 +471,10 @@ func (a *app) migrateTargetSection(c *ui.Context, s skin, targets []string) {
 						ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 							if a.targetStoreFound(target) {
 								led(c, s.success)
-								ui.Text(c, "store detected").FontSize(9).TextColor(s.textMuted)
+								ui.Text(c, locales.T("store detected")).FontSize(9).TextColor(s.textMuted)
 							} else {
 								led(c, s.warning)
-								ui.Text(c, "will be created").FontSize(9).TextColor(s.textMuted)
+								ui.Text(c, locales.T("will be created")).FontSize(9).TextColor(s.textMuted)
 							}
 						})
 					})
@@ -486,7 +489,7 @@ func (a *app) migrateTargetSection(c *ui.Context, s skin, targets []string) {
 
 func (a *app) migrateReviewSection(c *ui.Context, s skin, sess Session, count int, tokens int64) {
 	ui.Column(c).Gap(8).Children(func() {
-		migrateStep(c, s, "3", "REVIEW")
+		migrateStep(c, s, "3", locales.T("REVIEW"))
 		card := ui.Column(c).Padding(10, 12).Gap(10).Radius(10)
 		s.raised(card)
 		card.Children(func() {
@@ -501,24 +504,30 @@ func (a *app) migrateReviewSection(c *ui.Context, s skin, sess Session, count in
 				badge(c, s, a.migrateTarget, true)
 				ui.Text(c, agentName(a.migrateTarget)).FontSize(11.5).FontWeight(600)
 				ui.Spacer(c)
-				ui.Text(c, fmt.Sprintf("%d new %s", count, pluralNoun(count, "file", "files"))).
+				ui.Text(c, locales.Tn(count, "%d new file", "%d new files")).
 					FontSize(10.5).TextColor(s.textMuted).FontFeatures("tnum")
 			})
 
 			ui.Row(c).Wrap().GapX(5).GapY(5).Children(func() {
-				for _, label := range []string{"Prompts", "Replies", "Thinking", "Tool calls", "Token counts"} {
+				for _, label := range []string{
+					locales.T("Prompts"),
+					locales.T("Replies"),
+					locales.T("Thinking"),
+					locales.T("Tool calls"),
+					locales.T("Token counts"),
+				} {
 					migratePreserved(c, s, label)
 				}
 			})
 
 			ui.Column(c).Gap(4).Children(func() {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					eyebrowText(c, s, "MODEL")
-					ui.Text(c, "optional").FontSize(9.5).TextColor(s.textMuted)
+					eyebrowText(c, s, locales.T("MODEL"))
+					ui.Text(c, locales.T("optional")).FontSize(9.5).TextColor(s.textMuted)
 				})
 				ui.TextInput(c, &a.migrateModel).Height(28).FontSize(12).
-					Placeholder("Use each session's recorded model").Disabled(a.migrating).
-					Label("Model recorded in the migrated session")
+					Placeholder(locales.T("Use each session's recorded model")).Disabled(a.migrating).
+					Label(locales.T("Model recorded in the migrated session"))
 			})
 
 			dest := ui.Row(c).Gap(7).AlignItems(ui.Center)
@@ -528,11 +537,11 @@ func (a *app) migrateReviewSection(c *ui.Context, s skin, sess Session, count in
 					FontSize(10.5).TextColor(s.textMuted).SingleLine()
 				ui.Spacer(c)
 				if tokens > 0 {
-					ui.Text(c, exactNum(tokens)+" tokens").FontSize(10).TextColor(s.textMuted).FontFeatures("tnum")
+					ui.Text(c, locales.Tf("%s tokens", exactNum(tokens))).FontSize(10).TextColor(s.textMuted).FontFeatures("tnum")
 				}
 			})
 
-			ui.Text(c, "Agent-only metadata such as workspace indexes, file snapshots and UI state is regenerated by the destination. The original session files are never changed.").
+			ui.Text(c, locales.T("Agent-only metadata such as workspace indexes, file snapshots and UI state is regenerated by the destination. The original session files are never changed.")).
 				FontSize(10.5).TextColor(s.textMuted).LineHeight(1.5)
 		})
 	})
@@ -655,14 +664,14 @@ func (a *app) startMigrate() {
 	}
 	target := a.migrateTarget
 	if target == sess.Agent {
-		a.migrateErr = "Choose an agent other than the source."
+		a.migrateErr = locales.T("Choose an agent other than the source.")
 		return
 	}
 	scope := a.migrateScope
 	selReady := a.migrateSelReady && scope == 0
 	sel := a.selectionMap()
 	if scope == 0 && a.migrateLoading {
-		a.migrateErr = "Wait for the prompts to finish loading."
+		a.migrateErr = locales.T("Wait for the prompts to finish loading.")
 		return
 	}
 	if selReady {
@@ -674,7 +683,7 @@ func (a *app) startMigrate() {
 			}
 		}
 		if total > 0 && selected == 0 {
-			a.migrateErr = "Select at least one prompt to migrate."
+			a.migrateErr = locales.T("Select at least one prompt to migrate.")
 			return
 		}
 	}
@@ -693,7 +702,7 @@ func (a *app) startMigrate() {
 		}
 	}
 	if len(ids) == 0 {
-		a.migrateErr = "There are no sessions to migrate."
+		a.migrateErr = locales.T("There are no sessions to migrate.")
 		return
 	}
 	model := strings.TrimSpace(a.migrateModel)
@@ -725,7 +734,7 @@ func (a *app) startMigrate() {
 					}
 					filtered := filterSelectedTurns(detail.Events, sel)
 					if len(filtered) == 0 {
-						err = fmt.Errorf("no prompts were selected")
+						err = errors.New(locales.T("no prompts were selected"))
 					} else {
 						tools := 0
 						for _, e := range filtered {
@@ -759,13 +768,13 @@ func (a *app) startMigrate() {
 		win.Update(func() {
 			a.migrating = false
 			if failed > 0 {
-				a.migrateErr = fmt.Sprintf("%d of %d sessions could not be migrated: %v", failed, len(ids), firstErr)
+				a.migrateErr = locales.Tf("%d of %d sessions could not be migrated: %v", failed, len(ids), firstErr)
 				a.toastMsg = a.migrateErr
 				return
 			}
 			a.migrateOpen = false
 			a.scanChoice[target] = true
-			a.toastMsg = fmt.Sprintf("Migrated %s to %s.", plural(len(ids), "session", "sessions"), agentName(target))
+			a.toastMsg = locales.Tf("Migrated %s to %s.", plural(len(ids), "session", "sessions"), agentName(target))
 			a.startScan()
 		})
 	}()

@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+
+	"ctx-box/locales"
 )
 
 // authEntry is one commercial AI account as ctx-box can see it on this
@@ -304,16 +306,16 @@ func (a *app) openAuthPreview(e authEntry) {
 func authPreviewText(e authEntry) string {
 	if e.Path == "" {
 		if strings.Contains(strings.ToLower(e.Detail), "keychain") {
-			return "Stored in the macOS Keychain as \"Claude Code-credentials\".\n\nThe login is held by the system; ctx-box reads only its account metadata."
+			return locales.T("Stored in the macOS Keychain as \"Claude Code-credentials\".\n\nThe login is held by the system; ctx-box reads only its account metadata.")
 		}
 		if e.Kind == "api-key" && e.Detail != "" {
-			return "The key comes from " + e.Detail + ".\n\nIts value is never shown."
+			return locales.Tf("The key comes from %s.\n\nIts value is never shown.", e.Detail)
 		}
-		return "This login is held by the app itself; there is no local file ctx-box can read."
+		return locales.T("This login is held by the app itself; there is no local file ctx-box can read.")
 	}
 	data := readFileString(e.Path)
 	if data == "" {
-		return "The auth file is no longer readable."
+		return locales.T("The auth file is no longer readable.")
 	}
 	var v any
 	if json.Unmarshal([]byte(data), &v) == nil {

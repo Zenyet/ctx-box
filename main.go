@@ -14,8 +14,10 @@ func main() {
 
 	lib := NewLibrary()
 	a := newApp(lib)
+	mygo.App.OnLocaleChanged(func(string) { a.localeChanged() })
 
 	mygo.App.WhenReady(func() {
+		a.localeChoice = mygo.App.ChosenLocale()
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:                "ctx-box",
 			Width:                1440,

@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+
+	"ctx-box/locales"
 )
 
 // terminalApp is one terminal the app can open, plus the name its macOS app
@@ -41,7 +43,7 @@ func terminalName(id string) string {
 			return t.Name
 		}
 	}
-	return "System default"
+	return locales.T("System default")
 }
 
 func terminalAppName(id string) string {
@@ -81,7 +83,7 @@ func openAgentInTerminal(cmd, dir, terminalID string) error {
 		shell += cmd
 	}
 	if shell == "" {
-		return errors.New("no project directory to open")
+		return errors.New(locales.T("no project directory to open"))
 	}
 
 	switch runtime.GOOS {
@@ -92,7 +94,7 @@ func openAgentInTerminal(cmd, dir, terminalID string) error {
 	case "windows":
 		return runAndReport("cmd", "/c", "start", "cmd", "/k", shell)
 	}
-	return errors.New("no default terminal on this platform")
+	return errors.New(locales.T("no default terminal on this platform"))
 }
 
 // openTerminalDarwin runs shell in the chosen macOS terminal. Terminal and

@@ -3,11 +3,14 @@ package main
 import (
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"ctx-box/locales"
 )
 
 // migrateTargets are the agents whose native stores ctx-box can write.
@@ -27,13 +30,13 @@ func isMigrateTarget(kind string) bool {
 // target agent's store and returns its path and native session ID.
 func writeMigratedSession(detail SessionDetail, target, model string) (string, string, error) {
 	if !isMigrateTarget(target) {
-		return "", "", fmt.Errorf("%s is not a migration target", agentName(target))
+		return "", "", fmt.Errorf(locales.T("%s is not a migration target"), agentName(target))
 	}
 	if target == detail.Session.Agent {
-		return "", "", fmt.Errorf("source and target are both %s", agentName(target))
+		return "", "", fmt.Errorf(locales.T("source and target are both %s"), agentName(target))
 	}
 	if len(detail.Events) == 0 {
-		return "", "", fmt.Errorf("the session has no transcript to migrate")
+		return "", "", errors.New(locales.T("the session has no transcript to migrate"))
 	}
 	model = strings.TrimSpace(model)
 	if model == "" {
@@ -109,7 +112,7 @@ func writeMigratedSession(detail SessionDetail, target, model string) (string, s
 		}
 		return path, id, nil
 	}
-	return "", "", fmt.Errorf("could not allocate a unique destination file")
+	return "", "", errors.New(locales.T("could not allocate a unique destination file"))
 }
 
 func writeSessionFile(path string, lines []string) error {

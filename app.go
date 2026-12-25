@@ -2,12 +2,16 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"ctx-box/locales"
 )
 
 // app is the window's state. The view reads it on the main thread; the
@@ -22,13 +26,17 @@ type app struct {
 	detail  SessionDetail
 
 	// Filters of the session list.
-	agent string // "all", or an agent kind
-	query string
+	agent      string // "all", or an agent kind
+	query      string
+	sessionTab int // 0 all, 1 recent (7d), 2 starred
 
 	// Timeline filter: 0 all, 1 asks, 2 operations.
-	filter int
+	filter      int
+	detailsOpen bool
 
 	themeMode string // "dark", "light" or "system"
+
+	localeChoice string // "", "en" or "zh-Hans": the language chosen in Settings
 
 	terminals        []terminalOption
 	terminalsLoaded  bool
@@ -56,9 +64,10 @@ type app struct {
 	tocIndex   int
 	tocFocused bool
 
-	searchHandle     ui.Handle
-	searchField      ui.Handle
-	searchOpen       bool
+	searchHandle       ui.Handle
+	searchField        ui.Handle
+	sessionQueryHandle ui.Handle
+	searchOpen         bool
 	searchWasFocused bool
 	paletteQuery     string
 	paletteHits      []SearchHit
@@ -169,6 +178,14 @@ func (a *app) setTerminal(id string) {
 	a.invalidate()
 }
 
+// localeChanged keeps the window titles and views in the new language.
+func (a *app) localeChanged() {
+	if a.settingsWin != nil {
+		a.settingsWin.SetTitle(locales.T("Settings"))
+	}
+	a.invalidate()
+}
+
 // invalidate redraws the main window and the settings window, if it is open.
 func (a *app) invalidate() {
 	if a.win != nil {
@@ -186,7 +203,7 @@ func (a *app) openSettings() {
 		return
 	}
 	win := mygo.NewWindow(mygo.WindowOptions{
-		Title:                "Settings",
+		Title:                locales.T("Settings"),
 		Width:                560,
 		Height:               620,
 		MinWidth:             480,
@@ -224,7 +241,7 @@ type terminalOption struct {
 // loadTerminals finds the terminal apps installed on this machine and their
 // icons, so Settings shows the real choices rather than a preset list.
 func (a *app) loadTerminals() {
-	opts := []terminalOption{{ID: "system", Name: "System default"}}
+	opts := []terminalOption{{ID: "system", Name: locales.T("System default")}}
 	if apps, err := mygo.Shell.InstalledApps(); err == nil {
 		for _, def := range terminalApps {
 			if def.ID == "system" {
@@ -298,17 +315,17 @@ func (a *app) launchCommand(sess Session, kind string) string {
 func (a *app) launchAgent(sess Session, kind, context string, copied bool) {
 	resumed := kind == sess.Agent && len(resumeArgs(kind, sess.Path)) > 0
 	if err := openAgentInTerminal(a.launchCommand(sess, kind), sess.Cwd, a.chosenTerminal()); err != nil {
-		a.toastMsg = "Could not open a terminal: " + err.Error()
+		a.toastMsg = locales.Tf("Could not open a terminal: %s", err.Error())
 		return
 	}
 	term := terminalName(a.chosenTerminal())
 	switch {
 	case resumed:
-		a.toastMsg = "Resumed " + agentName(kind) + " in " + term + " with its history."
+		a.toastMsg = locales.Tf("Resumed %s in %s with its history.", agentName(kind), term)
 	case copied:
-		a.toastMsg = "Copied the conversation and opened " + agentName(kind) + " in " + term + ". It starts fresh; paste to bring the history."
+		a.toastMsg = locales.Tf("Copied the conversation and opened %s in %s. It starts fresh; paste to bring the history.", agentName(kind), term)
 	default:
-		a.toastMsg = "Opened " + agentName(kind) + " in " + term + "."
+		a.toastMsg = locales.Tf("Opened %s in %s.", agentName(kind), term)
 	}
 }
 
@@ -329,15 +346,15 @@ func (a *app) reuseContext(seq int) string {
 		switch e.Kind {
 		case KindPrompt:
 			if s := oneLine(e.Text); s != "" {
-				b.WriteString("User: " + s + "\n")
+				b.WriteString(locales.Tf("User: %s\n", s))
 			}
 		case KindAssistant:
 			if s := oneLine(e.Text); s != "" {
-				b.WriteString("Assistant: " + s + "\n")
+				b.WriteString(locales.Tf("Assistant: %s\n", s))
 			}
 		case KindTool:
 			if s := oneLine(e.Summary); s != "" {
-				b.WriteString("[ran tool: " + s + "]\n")
+				b.WriteString(locales.Tf("[ran tool: %s]\n", s))
 			}
 		}
 	}
@@ -387,7 +404,7 @@ func (a *app) migrateAndOpen(target string, seq int) {
 		_, id, err := writeMigratedSession(detail, target, defaultMigrateModel(target))
 		win.Update(func() {
 			if err != nil {
-				a.toastMsg = "Could not migrate to " + agentName(target) + ": " + err.Error()
+				a.toastMsg = locales.Tf("Could not migrate to %s: %s", agentName(target), err.Error())
 				return
 			}
 			cmd := agentCommand(target)
@@ -395,10 +412,12 @@ func (a *app) migrateAndOpen(target string, seq int) {
 				cmd += " " + strings.Join(args, " ")
 			}
 			if err := openAgentInTerminal(cmd, detail.Session.Cwd, a.chosenTerminal()); err != nil {
-				a.toastMsg = "Migrated to " + agentName(target) + ", but could not open a terminal: " + err.Error()
+				a.toastMsg = locales.Tf("Migrated to %s, but could not open a terminal: %s", agentName(target), err.Error())
 				return
 			}
-			a.toastMsg = "Migrated " + plural(len(detail.Events), "event", "events") + " to " + agentName(target) + " and opened it in " + terminalName(a.chosenTerminal()) + "."
+			a.toastMsg = locales.Tf("Migrated %s to %s and opened it in %s.",
+				locales.Tn(len(detail.Events), "%d event", "%d events"),
+				agentName(target), terminalName(a.chosenTerminal()))
 		})
 	}()
 }
@@ -459,12 +478,26 @@ func (a *app) chooseAgent(kind string) {
 	a.selectSession(a.visibleSessions()[0].ID)
 }
 
-// visibleSessions filters the archive by agent and by the text typed.
+// visibleSessions filters the archive by agent, tab (All / Recent / Starred),
+// and by the text typed in the Session Explorer search bar.
 func (a *app) visibleSessions() []Session {
 	q := strings.ToLower(strings.TrimSpace(a.query))
+	cutoff := time.Now().Add(-7 * 24 * time.Hour)
 	out := make([]Session, 0, len(a.state.Sessions))
 	for _, s := range a.state.Sessions {
 		if a.agent != "all" && s.Agent != a.agent {
+			continue
+		}
+		if a.sessionTab == 1 {
+			when := s.End
+			if when.IsZero() {
+				when = s.Start
+			}
+			if !when.IsZero() && when.Before(cutoff) {
+				continue
+			}
+		}
+		if a.sessionTab == 2 && !a.isStarred(s.ID) {
 			continue
 		}
 		if q != "" {
@@ -476,6 +509,152 @@ func (a *app) visibleSessions() []Session {
 		out = append(out, s)
 	}
 	return out
+}
+
+// isStarred reports whether the user has starred a session.
+func (a *app) isStarred(id string) bool {
+	for _, s := range a.state.Settings.Starred {
+		if s == id {
+			return true
+		}
+	}
+	return false
+}
+
+// toggleStar stars or unstars a session and persists the change.
+func (a *app) toggleStar(id string) {
+	if id == "" {
+		return
+	}
+	settings := a.state.Settings
+	found := false
+	next := make([]string, 0, len(settings.Starred)+1)
+	for _, s := range settings.Starred {
+		if s == id {
+			found = true
+			continue
+		}
+		next = append(next, s)
+	}
+	if !found {
+		next = append(next, id)
+	}
+	settings.Starred = next
+	a.state.Settings = settings
+	if a.lib != nil {
+		_ = a.lib.SaveSettings(settings)
+	}
+	a.invalidate()
+}
+
+// conversationMarkdown renders the session (or up to upToSeq when >= 0) as
+// a structured Markdown document for Copy Conversation and Export Context.
+func (a *app) conversationMarkdown(upToSeq int) string {
+	sess := a.sessionSummary()
+	var b strings.Builder
+	title := sess.Title
+	if title == "" {
+		title = locales.T("Untitled session")
+	}
+	b.WriteString("# ")
+	b.WriteString(title)
+	b.WriteString("\n\n")
+	if sess.AgentName != "" {
+		b.WriteString(fmt.Sprintf("- **Agent:** %s\n", sess.AgentName))
+	}
+	if sess.Cwd != "" {
+		b.WriteString(fmt.Sprintf("- **Project:** `%s`\n", sess.Cwd))
+	}
+	if !sess.Start.IsZero() {
+		b.WriteString(fmt.Sprintf("- **Started:** %s\n", sess.Start.Format(time.RFC3339)))
+	}
+	b.WriteString("\n---\n\n")
+	for _, e := range a.detail.Events {
+		if upToSeq >= 0 && e.Seq > upToSeq {
+			break
+		}
+		switch e.Kind {
+		case KindPrompt:
+			if strings.TrimSpace(e.Text) != "" {
+				b.WriteString("## User\n\n")
+				b.WriteString(strings.TrimSpace(e.Text))
+				b.WriteString("\n\n")
+			}
+		case KindAssistant:
+			if strings.TrimSpace(e.Text) != "" {
+				agent := sess.AgentName
+				if agent == "" {
+					agent = "Assistant"
+				}
+				b.WriteString("## " + agent + "\n\n")
+				b.WriteString(strings.TrimSpace(e.Text))
+				b.WriteString("\n\n")
+			}
+		case KindTool:
+			name := e.Tool
+			if name == "" {
+				name = "tool"
+			}
+			if s := oneLine(e.Summary); s != "" {
+				b.WriteString(fmt.Sprintf("> Tool `%s`: %s\n\n", name, s))
+			} else {
+				b.WriteString(fmt.Sprintf("> Tool `%s`\n\n", name))
+			}
+		}
+	}
+	return strings.TrimSpace(b.String()) + "\n"
+}
+
+// exportContext saves the conversation (or up to upToSeq when >= 0) as a
+// Markdown file using the native Save dialog.
+func (a *app) exportContext(upToSeq int) {
+	sess := a.sessionSummary()
+	content := a.conversationMarkdown(upToSeq)
+	name := sanitizeFilename(sess.Title)
+	if name == "" {
+		name = "ctx-box-context"
+	}
+	win := a.win
+	if win == nil {
+		mygo.Clipboard.WriteText(content)
+		a.toastMsg = locales.T("Context copied to clipboard.")
+		return
+	}
+	go func() {
+		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
+			Parent:      win,
+			Title:       locales.T("Export Context"),
+			DefaultPath: name + ".md",
+		})
+		if err != nil || strings.TrimSpace(path) == "" {
+			return
+		}
+		writeErr := os.WriteFile(path, []byte(content), 0o644)
+		win.Update(func() {
+			if writeErr != nil {
+				a.toastMsg = locales.Tf("Could not export context: %s", writeErr.Error())
+				return
+			}
+			a.toastMsg = locales.Tf("Exported context to %s.", cwdName(path))
+		})
+	}()
+}
+
+func sanitizeFilename(s string) string {
+	s = strings.TrimSpace(oneLine(s))
+	if len(s) > 48 {
+		s = string([]rune(s)[:48])
+	}
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
+			b.WriteRune(r)
+		case r == ' ':
+			b.WriteByte('-')
+		}
+	}
+	return strings.Trim(b.String(), "-_")
 }
 
 // selectSession reads one session's timeline off the main thread.
@@ -582,7 +761,7 @@ func (a *app) deleteSession(sess Session) {
 		state := a.lib.State()
 		win.Update(func() {
 			if err != nil {
-				a.toastMsg = "Could not delete: " + err.Error()
+				a.toastMsg = locales.Tf("Could not delete: %s", err.Error())
 				return
 			}
 			a.state = state
@@ -594,7 +773,7 @@ func (a *app) deleteSession(sess Session) {
 					a.selectSession(visible[0].ID)
 				}
 			}
-			a.toastMsg = "Moved to Trash. A backup is in the backups folder."
+			a.toastMsg = locales.T("Moved to Trash. A backup is in the backups folder.")
 		})
 	}()
 }
@@ -636,7 +815,7 @@ func (a *app) startScan() {
 	}
 	kinds := a.chosenKinds()
 	if len(kinds) == 0 {
-		a.toastMsg = "Choose at least one agent to scan."
+		a.toastMsg = locales.T("Choose at least one agent to scan.")
 		return
 	}
 	a.scanning = true
@@ -673,7 +852,7 @@ func (a *app) startScan() {
 				a.selectedID = ""
 				a.detail = SessionDetail{}
 			}
-			a.toastMsg = "Indexed " + plural(len(state.Sessions), "session", "sessions") + "."
+			a.toastMsg = locales.Tf("Indexed %s.", plural(len(state.Sessions), "session", "sessions"))
 		})
 	}()
 }

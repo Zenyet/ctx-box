@@ -8,10 +8,15 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"ctx-box/locales"
 )
 
-// detailPane shows one session: its facts and the timeline of what was
-// asked and done.
+const readerMaxWidth float32 = 780
+
+// detailPane is the right-hand Context Reader: compact session header with
+// expandable overview, context transfer actions, and a continuous, readable
+// conversation timeline.
 func (a *app) detailPane(c *ui.Context, s skin) {
 	if a.selectedID == "" {
 		a.emptyDetail(c, s)
@@ -24,7 +29,7 @@ func (a *app) detailPane(c *ui.Context, s skin) {
 		if a.loadingDetail && len(a.detail.Events) == 0 {
 			ui.Column(c).Grow(1).Center().Gap(10).Children(func() {
 				ui.Progress(c, -1).Width(140)
-				ui.Text(c, "Reading the session…").FontSize(11.5).TextColor(s.textMuted)
+				ui.Text(c, locales.T("Reading the session…")).FontSize(11.5).TextColor(s.textMuted)
 			})
 			return
 		}
@@ -46,16 +51,19 @@ func (a *app) detailPane(c *ui.Context, s skin) {
 		body.Children(func() {
 			list := ui.List(c, &a.timeline, len(entries), func(i int) {
 				entry := entries[i]
-				if entry.prompt != nil {
-					a.turn(c, s, entry)
-					return
-				}
-				if len(entry.events) > 1 {
-					a.toolRun(c, s, entry.events)
-					return
-				}
-				a.event(c, s, entry.events[0])
-			}).Grow(1).Padding(14, 24, 24, 72).Gap(8).Selectable()
+				// Keep a comfortable reading measure centered within the reader.
+				ui.Row(c).Justify(ui.Center).FillWidth().Children(func() {
+					ui.Column(c).Grow(1).MaxWidth(readerMaxWidth).Children(func() {
+						if len(entry.events) > 1 {
+							a.toolRun(c, s, entry.events)
+							return
+						}
+						if len(entry.events) == 1 {
+							a.event(c, s, entry.events[0], i > 0)
+						}
+					})
+				})
+			}).Grow(1).Padding(14, 28, 36, 56).Gap(6).Selectable()
 			list.Children(func() {
 				a.emptyTimeline(c, s)
 			})
@@ -76,18 +84,18 @@ func (a *app) sessionSummary() Session {
 			return s
 		}
 	}
-	return Session{ID: a.selectedID, Title: "Reading…", AgentName: "…"}
+	return Session{ID: a.selectedID, Title: locales.T("Reading…"), AgentName: "…"}
 }
 
 func (a *app) emptyDetail(c *ui.Context, s skin) {
 	ui.Column(c).Grow(1).FillHeight().Center().Padding(32).Children(func() {
-		emptyPlate(c, s, iconMessage, "Every question you asked, every move it made.",
-			"Pick a session to inspect its prompts, commands, edits and searches — read straight from the agent's own logs.",
+		emptyPlate(c, s, iconMessage, locales.T("Every question you asked, every move it made."),
+			locales.T("Pick a session to inspect its prompts, commands, edits and searches — read straight from the agent's own logs."),
 			func() {
-				search := ui.Button(c, "").Height(30).Padding(0, 12).Gap(7).Radius(8)
+				search := ui.Button(c, "").Height(30).Padding(0, 12).Gap(7).Radius(7)
 				search.Children(func() {
 					ui.Icon(c, iconSearch).FontSize(13)
-					ui.Text(c, "Search").FontSize(12)
+					ui.Text(c, locales.T("Search")).FontSize(12)
 					kbd(c, s, keyHint())
 				})
 				if search.Clicked() {
@@ -96,7 +104,7 @@ func (a *app) emptyDetail(c *ui.Context, s skin) {
 					a.searchHandle.SelectAll(c)
 				}
 				if !a.state.Settings.Scanned {
-					if ui.PrimaryButton(c, "Scan your agents").Height(30).Padding(0, 14).Radius(8).Clicked() {
+					if ui.PrimaryButton(c, locales.T("Scan your agents")).Height(30).Padding(0, 14).Radius(7).Clicked() {
 						a.refreshSources(true)
 					}
 				}
@@ -118,217 +126,316 @@ func sessionModels(sess Session) []string {
 
 // modelChip is a small, quiet plate naming one model.
 func modelChip(c *ui.Context, s skin, model string) ui.Element {
-	e := ui.Box(c).Height(18).MaxWidth(300).Padding(0, 6).Radius(5).Center().
-		Background(s.wafer).Border(1, s.hairline).Tooltip(model)
+	e := ui.Box(c).Height(20).MaxWidth(300).Padding(0, 6).Radius(5).Center().
+		Background(s.well).Border(1, s.hairline).Tooltip(model)
 	e.Children(func() {
-		ui.Text(c, model).Font("monospace").FontSize(10).TextColor(s.textSoft).SingleLine()
+		ui.Text(c, model).Font("monospace").FontSize(10.5).TextColor(s.textSoft).SingleLine()
 	})
 	return e
 }
 
-// sessionHead is the session's title, its provenance and a single quiet
-// strip of readings, so the timeline below carries the detail.
+// sessionHead is the streamlined Context Reader header: title, provenance,
+// primary context transfer CTA, and an expandable Overview / Details drawer.
 func (a *app) sessionHead(c *ui.Context, s skin, sess Session) {
-	head := ui.Column(c).Padding(18, 26, 14, 26).Gap(14).
+	head := ui.Column(c).Padding(14, 24, 12, 24).Gap(8).
 		BorderWidth(0, 0, 1, 0).BorderColor(s.hairline).
-		Gradient(s.glass.Alpha(0.42), s.canvas.Alpha(0), 180)
+		Background(s.canvas)
 	head.Children(func() {
 		winW, _ := c.Size()
-		compact := winW-sidebarWidth-sessionsWidth < 660
-		top := ui.Row(c).Gap(12).AlignItems(ui.Center)
+		compact := winW-sidebarWidth-sessionsWidth < 680
+
+		// Row 1: Agent mark + Title + Context Actions.
+		top := ui.Row(c).Gap(10).AlignItems(ui.Center)
 		hovered := top.Hovered()
 		top.Children(func() {
 			p := hoverProgress(top, "head/"+sess.ID, hovered)
-			logo := badge(c, s, sess.Agent, false)
-			logo.Scale(1+0.04*p, 1+0.04*p)
+			agentGlyph(c, s, sess.Agent, 18, p)
 
-			ui.Column(c).Gap(3).Grow(1).Children(func() {
-				title := sess.Title
-				if title == "" {
-					title = "Reading…"
+			title := sess.Title
+			if title == "" {
+				title = locales.T("Reading…")
+			}
+			ui.Text(c, title).FontSize(16).FontWeight(650).LetterSpacing(-0.3).
+				TextColor(s.text).SingleLine().Grow(1)
+
+			// Context Actions: Continue in… (primary), Copy, Details toggle, More.
+			a.headerContextActions(c, s, sess, compact)
+		})
+
+		// Row 2: Quiet provenance strip — Agent · Project · Started time.
+		meta := ui.Row(c).Padding(0, 0, 0, 28).Gap(6).AlignItems(ui.Center)
+		meta.Children(func() {
+			agentLabel := sess.AgentName
+			if agentLabel == "" {
+				agentLabel = agentName(sess.Agent)
+			}
+			ui.Text(c, agentLabel).FontSize(11.5).FontWeight(500).TextColor(s.textSoft).SingleLine()
+
+			project := cwdName(sess.Cwd)
+			if project != "" {
+				ui.Text(c, "·").FontSize(11.5).TextColor(s.textMuted)
+				maxProject := float32(240)
+				if compact {
+					maxProject = 140
 				}
-				ui.Text(c, title).FontSize(18).Bold().LetterSpacing(-0.4).SingleLine()
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, sess.AgentName).FontSize(11.5).TextColor(s.textSoft).
-						SingleLine().Tooltip(strings.Join(sessionModels(sess), ", "))
-					project := cwdName(sess.Cwd)
-					if project == "" {
-						project = "unknown project"
+				if sess.Cwd == "" {
+					ui.Text(c, project).Font("monospace").FontSize(11).TextColor(s.textMuted).
+						SingleLine().MaxWidth(maxProject)
+				} else {
+					link := ui.ButtonBase(c.Key("head-project/"+sess.ID)).
+						Padding(1, 5).Gap(4).Radius(5).AlignItems(ui.Center)
+					linkHover := link.Hovered()
+					if linkHover {
+						link.Background(s.ghost)
 					}
-					maxProject := float32(220)
-					if compact {
-						maxProject = 150
-					}
-					if sess.Cwd == "" {
-						ui.Text(c, project).Font("monospace").FontSize(11).TextColor(s.textMuted).
-							SingleLine().MaxWidth(maxProject)
-					} else {
-						link := ui.ButtonBase(c).Padding(2, 6).Gap(5).Radius(6).AlignItems(ui.Center)
-						linkHover := link.Hovered()
-						lp := hoverProgress(link, "project/"+sess.ID, linkHover)
+					link.Children(func() {
+						col := s.textSoft
 						if linkHover {
-							link.Background(s.ghost)
+							col = s.text
 						}
-						link.Children(func() {
-							linkColor := s.accent.Mix(s.text, 0.3)
-							if linkHover {
-								linkColor = s.accent.Mix(s.text, 0.05)
-							}
-							ui.Icon(c, iconFolder).FontSize(11).TextColor(linkColor).Scale(1+0.08*lp, 1+0.08*lp)
-							ui.Text(c, project).Font("monospace").FontSize(11).TextColor(linkColor).
-								SingleLine().MaxWidth(maxProject).Tooltip("Open " + sess.Cwd)
-						})
-						if link.Clicked() {
-							if err := mygo.Shell.OpenPath(sess.Cwd); err != nil {
-								a.toastMsg = err.Error()
-							}
-						}
-					}
-					if sess.MigratedFrom != "" {
-						migratedChip(c, s, sess.MigratedFrom)
-					}
-				})
-				models := sessionModels(sess)
-				if len(models) > 0 {
-					line := ui.Row(c).Wrap().GapX(5).GapY(4).AlignItems(ui.Center).PaddingY(1)
-					line.Children(func() {
-						eyebrowText(c, s, "MODELS")
-						limit := 3
-						if compact {
-							limit = 2
-						}
-						for i, m := range models {
-							if i >= limit {
-								more := modelChip(c, s, fmt.Sprintf("+%d", len(models)-limit))
-								more.Tooltip(strings.Join(models, "\n"))
-								break
-							}
-							modelChip(c, s, m)
-						}
+						ui.Icon(c, iconFolder).FontSize(11).TextColor(col)
+						ui.Text(c, project).Font("monospace").FontSize(11).TextColor(col).
+							SingleLine().MaxWidth(maxProject).Tooltip(locales.Tf("Open %s", sess.Cwd))
 					})
+					if link.Clicked() {
+						if err := mygo.Shell.OpenPath(sess.Cwd); err != nil {
+							a.toastMsg = err.Error()
+						}
+					}
+				}
+			}
+
+			when := sess.Start
+			if when.IsZero() {
+				when = sess.End
+			}
+			if started := dateTime(when); started != "" && started != "—" {
+				ui.Text(c, "·").FontSize(11.5).TextColor(s.textMuted)
+				ui.Text(c, started).FontSize(11).TextColor(s.textMuted).FontFeatures("tnum").SingleLine()
+			}
+
+			if sess.MigratedFrom != "" {
+				migratedChip(c, s, sess.MigratedFrom)
+			}
+		})
+
+		// Expandable Overview / Details drawer (collapsed by default).
+		if a.detailsOpen {
+			a.sessionOverviewDrawer(c, s, sess)
+		}
+	})
+}
+
+// headerContextActions gives Context Transfer clear visual priority while
+// keeping Copy, Details, and Export/More quietly accessible.
+func (a *app) headerContextActions(c *ui.Context, s skin, sess Session, compact bool) {
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		// Primary Context Action: Continue in Another Agent / Resume.
+		menuOpts := popoverMenuButton(s)
+		menuOpts.At, menuOpts.Self = ui.AnchorBottomEnd, ui.AnchorTopEnd
+		label := locales.T("Continue in…")
+		if compact {
+			label = locales.T("Continue")
+		}
+		fg := ui.RGBA(255, 255, 255, 1)
+		cont := ui.PopoverMenuButton(c.Key("continue-in"), label, func(m *ui.Menu) {
+			a.agentChoiceMenu(m, s, func(kind string) {
+				switch {
+				case kind == sess.Agent:
+					a.openAgentTerminal(sess, kind)
+				case isMigrateTarget(kind):
+					a.openMigrateSession(sess, false, kind)
+				default:
+					a.reusePrompt(sess, kind, a.conversationMarkdown(-1))
 				}
 			})
-
-			if iconButton(c, s, "migrate", iconMigrate, "Migrate this history ("+migrateHint()+")") {
+			m.Separator()
+			if m.Item(locales.T("Select prompts & migrate…")).Shortcut(ui.Cmd|ui.Shift, ui.KeyM).Chosen() {
 				a.openMigrate()
 			}
-			if iconButton(c, s, "copy-path", iconCopy, "Copy the session file path") {
+		}, menuOpts).Height(28).Padding(0, 11).Radius(7).FontSize(12).FontWeight(550).
+			Background(s.accent).Border(1, s.accent).TextColor(fg).
+			Label(locales.T("Continue in another agent")).
+			Tooltip(locales.T("Continue this conversation in another agent or resume it in terminal"))
+		if cont.Hovered() {
+			cont.Background(s.accent.Mix(ui.RGBA(255, 255, 255, 1), 0.12))
+		}
+
+		// Copy full conversation as Markdown.
+		copyKey := "session-md/" + sess.ID
+		copied := a.copiedKey == copyKey
+		copyTip := locales.T("Copy conversation")
+		if copied {
+			copyTip = locales.T("Copied")
+		}
+		copyIcon := iconCopy
+		if copied {
+			copyIcon = iconCheck
+		}
+		if iconButton(c, s, "copy-conversation", copyIcon, copyTip) {
+			mygo.Clipboard.WriteText(a.conversationMarkdown(-1))
+			a.markCopied(copyKey)
+			a.toastMsg = locales.T("Copied conversation as Markdown.")
+		}
+
+		// Overview / Details drawer toggle.
+		detailsBtn := ui.Button(c.Key("toggle-details"), "").Size(28, 28).Padding(0).Radius(7).
+			Background(ui.Transparent).Border(1, ui.Transparent).
+			Label(locales.T("Overview")).Tooltip(locales.T("Toggle session overview & metrics"))
+		if a.detailsOpen {
+			detailsBtn.Background(s.waferActive).Border(1, s.hairline)
+		} else if detailsBtn.Hovered() {
+			detailsBtn.Background(s.ghost).Border(1, s.hairline)
+		}
+		detailsBtn.Children(func() {
+			col := s.textSoft
+			if a.detailsOpen {
+				col = s.text
+			}
+			ui.Icon(c, iconInfo).FontSize(14).TextColor(col)
+		})
+		if detailsBtn.Clicked() {
+			a.detailsOpen = !a.detailsOpen
+		}
+
+		// Secondary Context Actions popover menu.
+		more := ui.PopoverMenuButton(c.Key("session-more"), locales.T("More"), func(m *ui.Menu) {
+			if m.Item(locales.T("Export Context…")).Chosen() {
+				a.exportContext(-1)
+			}
+			if m.Item(locales.T("Save Context to Clipboard")).Chosen() {
+				mygo.Clipboard.WriteText(a.conversationMarkdown(-1))
+				a.toastMsg = locales.T("Context copied to clipboard.")
+			}
+			if m.Item(locales.T("Migrate history…")).Shortcut(ui.Cmd|ui.Shift, ui.KeyM).Chosen() {
+				a.openMigrate()
+			}
+			m.Separator()
+			starLabel := locales.T("Star session")
+			if a.isStarred(sess.ID) {
+				starLabel = locales.T("Unstar session")
+			}
+			if m.Item(starLabel).Chosen() {
+				a.toggleStar(sess.ID)
+			}
+			if m.Item(locales.T("Copy session path")).Disabled(sess.Path == "").Chosen() {
 				mygo.Clipboard.WriteText(sess.Path)
 			}
-			if iconButton(c, s, "reveal", iconFolder, "Show the session file in the file manager") {
+			if m.Item(locales.T("Reveal in file manager")).Disabled(sess.Path == "").Chosen() {
 				if err := a.lib.Reveal(sess.Path); err != nil {
 					a.toastMsg = err.Error()
 				}
 			}
-		})
+			m.Separator()
+			if m.Item(locales.T("Delete session")).Tooltip(locales.T("Back up the session, then move it to the Trash")).Chosen() {
+				a.deleteSession(sess)
+			}
+		}, menuOpts).Height(28).Padding(0, 9).Radius(7).FontSize(11.5).
+			Background(ui.Transparent).Border(1, s.hairline).TextColor(s.textSoft).
+			Label(locales.T("More actions")).Tooltip(locales.T("More actions"))
+		if more.Hovered() {
+			more.Background(s.ghost).TextColor(s.text)
+		}
+	})
+}
 
-		pills := ui.Row(c).Wrap().GapX(6).GapY(6).AlignItems(ui.Center)
-		pills.Children(func() {
-			statPill(c, s, "ASKS", fmt.Sprint(sess.Prompts), true)
-			statPill(c, s, "OPERATIONS", fmt.Sprint(sess.Tools), true)
+// sessionOverviewDrawer reveals metrics (Asks, Operations, Span, Tokens, Models)
+// on demand without crowding the main reading area.
+func (a *app) sessionOverviewDrawer(c *ui.Context, s skin, sess Session) {
+	box := ui.Column(c).Padding(10, 14).Gap(8).Radius(8).
+		Background(s.well).Border(1, s.hairline)
+	box.Children(func() {
+		metrics := ui.Row(c).Wrap().GapX(20).GapY(8).AlignItems(ui.Center)
+		metrics.Children(func() {
+			overviewStat(c, s, locales.T("ASKS"), fmt.Sprint(sess.Prompts))
+			overviewStat(c, s, locales.T("OPERATIONS"), fmt.Sprint(sess.Tools))
 			if span := spanLabel(sess.Start, sess.End); span != "" && span != "—" {
-				statPill(c, s, "SPAN", span, true)
+				overviewStat(c, s, locales.T("SPAN"), span)
 			}
 			if sess.TokensIn+sess.TokensOut > 0 {
-				tokenPill(c, s, sess.TokensIn, sess.TokensOut)
-			}
-			if started := dateTime(sess.Start); started != "" && started != "—" {
-				statPill(c, s, "STARTED", started, false)
+				ui.Column(c).Gap(2).Children(func() {
+					eyebrowText(c, s, locales.T("TOKENS"))
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, "↑ "+exactNum(sess.TokensIn)).FontSize(11.5).FontWeight(600).
+							TextColor(s.text).FontFeatures("tnum").SingleLine().Tooltip(locales.T("Input tokens"))
+						ui.Text(c, "↓ "+exactNum(sess.TokensOut)).FontSize(11.5).FontWeight(600).
+							TextColor(s.text).FontFeatures("tnum").SingleLine().Tooltip(locales.T("Output tokens"))
+					})
+				})
 			}
 		})
-	})
-}
 
-// statPill is one quiet instrument reading, a wafer pill rather than a
-// column of naked numbers.
-func statPill(c *ui.Context, s skin, label, value string, strong bool) ui.Element {
-	pill := ui.Row(c).Height(26).Padding(0, 10).Gap(7).Radius(999).AlignItems(ui.Center)
-	s.raised(pill)
-	pill.Children(func() {
-		eyebrowText(c, s, label)
-		color := s.textMuted
-		weight := 500
-		if strong {
-			color = s.textSoft
-			weight = 600
+		models := sessionModels(sess)
+		if len(models) > 0 {
+			line := ui.Row(c).Wrap().GapX(6).GapY(4).AlignItems(ui.Center)
+			line.Children(func() {
+				eyebrowText(c, s, locales.T("MODELS"))
+				for _, m := range models {
+					modelChip(c, s, m)
+				}
+			})
 		}
-		ui.Text(c, value).FontSize(11.5).FontWeight(weight).TextColor(color).
-			FontFeatures("tnum").SingleLine()
 	})
-	return pill
 }
 
-// tokenPill reads input and output tokens as directions, with no dot
-// between them.
-func tokenPill(c *ui.Context, s skin, in, out int64) ui.Element {
-	pill := ui.Row(c).Height(26).Padding(0, 10).Gap(8).Radius(999).AlignItems(ui.Center)
-	s.raised(pill)
-	pill.Children(func() {
-		eyebrowText(c, s, "TOKENS")
-		inGroup := ui.Row(c).Gap(3).AlignItems(ui.Center).Tooltip("Input tokens")
-		inGroup.Children(func() {
-			ui.Text(c, "↑").FontSize(10).TextColor(s.textMuted)
-			ui.Text(c, exactNum(in)).FontSize(11.5).FontWeight(600).
-				TextColor(s.textSoft).FontFeatures("tnum").SingleLine()
-		})
-		outGroup := ui.Row(c).Gap(3).AlignItems(ui.Center).Tooltip("Output tokens")
-		outGroup.Children(func() {
-			ui.Text(c, "↓").FontSize(10).TextColor(s.textMuted)
-			ui.Text(c, exactNum(out)).FontSize(11.5).FontWeight(600).
-				TextColor(s.textSoft).FontFeatures("tnum").SingleLine()
-		})
+func overviewStat(c *ui.Context, s skin, label, value string) {
+	ui.Column(c).Gap(2).Children(func() {
+		eyebrowText(c, s, label)
+		ui.Text(c, value).FontSize(12).FontWeight(600).TextColor(s.text).FontFeatures("tnum").SingleLine()
 	})
-	return pill
 }
 
-// timelineControls filters the timeline by prompts or operations.
+// timelineControls provides a quiet segmented filter bar for the conversation stream.
 func (a *app) timelineControls(c *ui.Context, s skin, shown int) {
-	row := ui.Row(c).Padding(12, 24, 4, 24).Gap(12).AlignItems(ui.Center)
+	row := ui.Row(c).Padding(8, 24, 8, 24).Gap(8).AlignItems(ui.Center).
+		BorderWidth(0, 0, 1, 0).BorderColor(s.hairline)
 	row.Children(func() {
-		label := fmt.Sprintf("TIMELINE %d", shown)
-		eyebrowText(c, s, strings.ToUpper(label))
-		ui.Spacer(c)
 		opts := []struct {
-			icon  *ui.SVG
 			name  string
 			value int
 		}{
-			{iconList, "All", 0},
-			{iconAsk, "Asks", 1},
-			{iconTerm, "Operations", 2},
+			{"All", 0},
+			{"Asks", 1},
+			{"Operations", 2},
 		}
-		filter := ui.Row(c).Gap(4).AlignItems(ui.Center)
-		filter.Children(func() {
-			for _, o := range opts {
-				o := o
-				selected := a.filter == o.value
-				tile := tilePlate(c, s, "timeline/"+o.name, o.name, selected, 28, func() {
-					if a.filter != o.value {
-						a.filter = o.value
-						a.timeline = ui.ListState{}
-					}
-				})
-				hovered := tile.Hovered()
-				p := hoverProgress(tile, "tile/timeline/"+o.name, hovered)
-				color := s.textSoft
-				if selected {
-					color = s.text
-				}
-				tile.Children(func() {
-					ui.Icon(c, o.icon).FontSize(13).TextColor(color).
-						Scale(1+0.08*p, 1+0.08*p)
-				})
+		for _, o := range opts {
+			o := o
+			selected := a.filter == o.value
+			btn := ui.ButtonBase(c.Key("timeline/"+o.name)).
+				Height(24).Padding(0, 9).Radius(6).AlignItems(ui.Center)
+			if selected {
+				btn.Background(s.waferActive).Border(1, s.hairline)
+			} else if btn.Hovered() {
+				btn.Background(s.ghost).Border(1, ui.Transparent)
+			} else {
+				btn.Background(ui.Transparent).Border(1, ui.Transparent)
 			}
-		})
+			col := s.textMuted
+			weight := 500
+			if selected {
+				col = s.text
+				weight = 600
+			} else if btn.Hovered() {
+				col = s.textSoft
+			}
+			btn.Children(func() {
+				ui.Text(c, locales.T(o.name)).FontSize(11.5).FontWeight(weight).TextColor(col).SingleLine()
+			})
+			if btn.Clicked() && a.filter != o.value {
+				a.filter = o.value
+				a.timeline = ui.ListState{}
+			}
+		}
+		ui.Spacer(c)
+		ui.Text(c, locales.Tn(shown, "%d item", "%d items")).FontSize(11).TextColor(s.textMuted).FontFeatures("tnum").SingleLine()
 	})
 }
 
-// promptParts gives the scrubber card a title and a description, as the
-// reference component's items do, from a prompt that is often one sentence.
+// promptParts gives the scrubber card a title and a description from a prompt.
 func promptParts(text string) (string, string) {
 	one := oneLine(text)
 	if one == "" {
-		return "Untitled prompt", ""
+		return locales.T("Untitled prompt"), ""
 	}
 	runes := []rune(one)
 	for i, r := range runes {
@@ -347,10 +454,8 @@ func promptParts(text string) (string, string) {
 	return one, ""
 }
 
-// timelineTOC is a ChatGPT-style scrubber beside the conversation: a
-// dense rail of ticks that expand around the pointer, while a floating
-// preview card springs to the selected prompt. The active tick is always
-// visible; the card appears on pointer or keyboard focus.
+// timelineTOC is a scrubber rail beside the conversation for rapid jump
+// navigation across prompts in long sessions.
 func (a *app) timelineTOC(c *ui.Context, s skin, entries []timelineEntry, avail float32) {
 	type tocItem struct {
 		row  int
@@ -360,19 +465,25 @@ func (a *app) timelineTOC(c *ui.Context, s skin, entries []timelineEntry, avail 
 	}
 	items := make([]tocItem, 0, len(entries))
 	for i, entry := range entries {
-		if entry.prompt == nil {
+		var p *Event
+		if entry.prompt != nil {
+			p = entry.prompt
+		} else if len(entry.events) == 1 && entry.events[0].Kind == KindPrompt {
+			p = &entry.events[0]
+		}
+		if p == nil {
 			continue
 		}
-		text := oneLine(entry.prompt.Text)
+		text := oneLine(p.Text)
 		if text == "" {
-			text = "Untitled prompt"
+			text = locales.T("Untitled prompt")
 		}
-		when := clock(entry.prompt.At)
+		when := clock(p.At)
 		if when == "" {
 			when = "—"
 		}
 		items = append(items, tocItem{
-			row: i, seq: entry.prompt.Seq, text: text, when: when,
+			row: i, seq: p.Seq, text: text, when: when,
 		})
 	}
 	if len(items) < 2 {
@@ -392,10 +503,8 @@ func (a *app) timelineTOC(c *ui.Context, s skin, entries []timelineEntry, avail 
 		tocPad = float32(14)
 		tocGap = float32(18)
 		cardW  = float32(270)
-		cardH  = float32(108)
+		cardH  = float32(104)
 	)
-	// Few prompts keep the small fixed gap; many prompts compress to fit
-	// the visible height, so the tail of a long timeline stays reachable.
 	gap := tocGap
 	railH := tocPad*2 + float32(len(items)-1)*gap
 	if avail > 0 && railH > avail && len(items) > 1 {
@@ -406,9 +515,9 @@ func (a *app) timelineTOC(c *ui.Context, s skin, entries []timelineEntry, avail 
 		railH = cardH
 	}
 	rail := ui.ButtonBase(c.Key("toc-rail")).
-		Absolute().Left(0).Top(0).Width(56).Height(railH).
+		Absolute().Left(0).Top(0).Width(48).Height(railH).
 		Background(ui.Transparent).Border(0, ui.Transparent).
-		Label("Timeline contents")
+		Label(locales.T("Timeline contents"))
 	h := railH
 	focused := rail.Focused()
 	if !focused {
@@ -488,16 +597,13 @@ func (a *app) timelineTOC(c *ui.Context, s skin, entries []timelineEntry, avail 
 	}
 	visible := (hovered || focused) && h > 0
 
-	tickH := float32(4)
+	tickH := float32(3.5)
 	if gap < tickH {
 		tickH = gap
 		if tickH < 1 {
 			tickH = 1
 		}
 	}
-	// Beyond a few hundred prompts, draw one tick per bucket: the rail
-	// stays a readable density map and the pointer still selects the exact
-	// prompt from the full list.
 	const tocMaxTicks = 320
 	step := 1
 	draw := make([]int, 0, len(items))
@@ -535,8 +641,6 @@ func (a *app) timelineTOC(c *ui.Context, s skin, entries []timelineEntry, avail 
 	activeDraw := nearestDraw(active)
 
 	rail.Children(func() {
-		// Only a compressed rail needs the viewport line: at the natural
-		// spacing the ticks are short enough to see the whole timeline.
 		if gap < tocGap && lastVisible >= first {
 			lo, hi := -1, -1
 			for i := range items {
@@ -583,7 +687,7 @@ func (a *app) timelineTOC(c *ui.Context, s skin, entries []timelineEntry, avail 
 			}
 			color := s.textMuted.Alpha(baseAlpha)
 			if floatIndex >= 0 {
-				target = 1 + 3.5*float32(influence)
+				target = 1 + 3.2*float32(influence)
 				color = s.textMuted.Alpha(baseAlpha).Mix(s.accent, float32(influence))
 			} else if i == activeDraw {
 				target = 2
@@ -591,15 +695,15 @@ func (a *app) timelineTOC(c *ui.Context, s skin, entries []timelineEntry, avail 
 			}
 			if floatIndex >= 0 && i == selectedDraw {
 				color = s.accent
-				if target < 4.5 {
-					target = 4.5
+				if target < 4 {
+					target = 4
 				}
 			}
 			scale := rail.Spring(fmt.Sprintf("toc-tick/%d", items[i].seq), target,
 				ui.SpringOptions{Stiffness: 845, Damping: 58.5})
-			ui.Box(c).Absolute().Left(11).
+			ui.Box(c).Absolute().Left(10).
 				Top(tocPad + float32(i)*gap).
-				Width(9 * scale).Height(tickH).Radius(min(1.5, tickH/2)).
+				Width(8 * scale).Height(tickH).Radius(min(1.5, tickH/2)).
 				Background(color).PassThrough()
 		}
 		if visible {
@@ -627,22 +731,22 @@ func (a *app) timelineTOC(c *ui.Context, s skin, entries []timelineEntry, avail 
 			cardOpacity := rail.AnimateWith("toc-card-op", 1, 140*time.Millisecond, ui.EaseOut)
 			item := items[selected]
 			title, description := promptParts(item.text)
-			card := ui.Column(c).Absolute().Left(64).Top(cardY).
+			card := ui.Column(c).Absolute().Left(56).Top(cardY).
 				Width(cardW).Height(cardH).Padding(10, 12).Gap(4).
-				Radius(10).Clip().PassThrough().Opacity(cardOpacity)
+				Radius(9).Clip().PassThrough().Opacity(cardOpacity)
 			s.popover(card)
 			card.Children(func() {
 				head := ui.Row(c).Gap(7).AlignItems(ui.Center)
 				head.Children(func() {
-					eyebrowText(c, s, fmt.Sprintf("PROMPT %02d", selected+1))
+					eyebrowText(c, s, locales.Tf("PROMPT %02d", selected+1))
 					ui.Spacer(c)
-					ui.Text(c, item.when).Font("monospace").FontSize(9).
+					ui.Text(c, item.when).Font("monospace").FontSize(9.5).
 						TextColor(s.textMuted).FontFeatures("tnum")
 				})
-				ui.Text(c, title).FontSize(12.5).FontWeight(600).LineHeight(1.4).
+				ui.Text(c, title).FontSize(12.5).FontWeight(600).LineHeight(1.38).
 					TextColor(s.text).MaxLines(2)
 				if description != "" {
-					ui.Text(c, description).FontSize(10.5).LineHeight(1.5).
+					ui.Text(c, description).FontSize(10.5).LineHeight(1.45).
 						TextColor(s.textMuted).MaxLines(2)
 				}
 			})
@@ -654,11 +758,12 @@ func (a *app) timelineTOC(c *ui.Context, s skin, entries []timelineEntry, avail 
 	}
 }
 
-// event draws one prompt, reply, thought, operation or system note.
-func (a *app) event(c *ui.Context, s skin, e Event) {
+// event draws one prompt, reply, thought, operation, output, or system note
+// in the continuous conversation stream.
+func (a *app) event(c *ui.Context, s skin, e Event, hasPrev bool) {
 	switch e.Kind {
 	case KindPrompt:
-		a.promptEvent(c, s, e)
+		a.promptEvent(c, s, e, hasPrev)
 	case KindAssistant:
 		a.assistantEvent(c, s, e)
 	case KindThinking:
@@ -673,123 +778,114 @@ func (a *app) event(c *ui.Context, s skin, e Event) {
 			ui.Icon(c, iconInfo).FontSize(12).TextColor(s.textMuted)
 			text := e.Text
 			if text == "" {
-				text = "System note"
+				text = locales.T("System note")
 			}
-			ui.Text(c, text).FontSize(11).TextColor(s.textMuted).Grow(1).MaxLines(3)
+			ui.Text(c, text).FontSize(11.5).TextColor(s.textMuted).Grow(1).MaxLines(3)
 			ui.Text(c, clock(e.At)).FontSize(10).TextColor(s.textMuted).FontFeatures("tnum")
 		})
 	}
 }
 
-// promptEvent is the raised card of something the user asked.
-func (a *app) promptEvent(c *ui.Context, s skin, e Event) {
-	card := ui.Column(c).Padding(14, 16).Gap(9).Radius(12)
-	s.card(card)
-	if e.Seq == a.highlightSeq {
-		p := card.Loop("match/"+fmt.Sprint(e.Seq), 1600*time.Millisecond, ui.EaseInOut)
-		b := float32(1 - math.Abs(2*float64(p)-1))
-		card.InsetShadow(0, 0, 0, 1, s.accent.Alpha(0.2+0.35*b))
-	}
-	card.Children(func() {
-		a.promptContent(c, s, e)
-	})
-}
-
-func (a *app) promptContent(c *ui.Context, s skin, e Event) {
+// promptEvent renders a user message as a lightweight, subtly tinted block
+// (no heavy rounded card or drop shadow) with hover actions for copying and
+// continuing context from this exact point in the conversation.
+func (a *app) promptEvent(c *ui.Context, s skin, e Event, hasPrev bool) {
 	sess := a.sessionSummary()
-	head := ui.Row(c).Gap(8).AlignItems(ui.Center)
-	head.Children(func() {
-		mark := ui.Box(c).Size(22, 22).Center().Radius(11).
-			Background(s.wafer).Border(1, s.hairline).
-			InsetShadow(0, 0.5, 0, 0, s.specular).
-			Tooltip("You asked")
-		mark.Children(func() {
-			ui.Icon(c, iconSmile).FontSize(13).TextColor(s.textSoft)
-		})
-		if e.Meta == "subagent" {
-			chip(c, s, "subagent")
+	topPad := float32(0)
+	if hasPrev {
+		topPad = 12
+	}
+	wrap := ui.Column(c).Padding(topPad, 0, 4, 0)
+	wrap.Children(func() {
+		if hasPrev {
+			ui.Box(c).Height(1).FillWidth().Background(s.hairline)
+			ui.Box(c).Height(12)
 		}
+		block := ui.Column(c).Padding(12, 16).Gap(7).Radius(8).
+			Background(s.userSurface).Border(1, s.hairline)
+		hovered := block.Hovered()
 		if e.Seq == a.highlightSeq {
-			matched := ui.Row(c).Height(18).Padding(0, 6).Gap(5).Radius(5).AlignItems(ui.Center)
-			p := matched.Loop("match-chip/"+fmt.Sprint(e.Seq), 1600*time.Millisecond, ui.EaseInOut)
+			p := block.Loop("match/"+fmt.Sprint(e.Seq), 1600*time.Millisecond, ui.EaseInOut)
 			b := float32(1 - math.Abs(2*float64(p)-1))
-			matched.Background(s.accent.Alpha(0.08+0.08*b)).
-				Border(1, s.accent.Alpha(0.14+0.2*b))
-			matched.Children(func() {
-				led(c, s.accent.Alpha(0.5+0.5*b)).Scale(1+0.15*b, 1+0.15*b)
-				ui.Text(c, "matched").FontSize(9.5).TextColor(s.accent.Mix(s.text, 0.35)).SingleLine()
-			})
+			block.Border(1, s.accent.Alpha(0.35+0.35*b))
 		}
-		ui.Spacer(c)
-		ui.Text(c, whenLabel(e.At)).FontSize(10).TextColor(s.textMuted).FontFeatures("tnum")
-		context := a.reuseContext(e.Seq)
-		menuOpts := popoverMenuButton(s)
-		menuOpts.At, menuOpts.Self = ui.AnchorBottom, ui.AnchorTop
-		reuse := ui.PopoverMenuButton(c, "Reuse", func(m *ui.Menu) {
-			a.agentChoiceMenu(m, s, func(kind string) {
-				switch {
-				case kind == sess.Agent:
-					a.reusePrompt(sess, kind, context)
-				case isMigrateTarget(kind):
-					a.migrateAndOpen(kind, e.Seq)
-				default:
-					a.reusePrompt(sess, kind, context)
+		block.Children(func() {
+			head := ui.Row(c).Gap(7).AlignItems(ui.Center)
+			head.Children(func() {
+				ui.Icon(c, iconSmile).FontSize(13).TextColor(s.textMuted)
+				ui.Text(c, locales.T("You")).FontSize(11.5).FontWeight(600).TextColor(s.textSoft).SingleLine()
+				if e.Meta == "subagent" {
+					chip(c, s, locales.T("subagent"))
 				}
-			})
-		}, menuOpts)
-		reuse.Height(26).Padding(0, 10).Radius(7).FontSize(11.5).
-			Tooltip("Reuse this prompt: resumes the same agent, or migrates its history to another agent and opens it").Label("Reuse this prompt in an agent")
-	})
-	a.richText(c, s, e.Text, 13.5, s.text)
-}
+				if e.Seq == a.highlightSeq {
+					matched := ui.Row(c).Height(18).Padding(0, 6).Gap(5).Radius(5).AlignItems(ui.Center).
+						Background(s.accent.Alpha(0.12)).Border(1, s.accent.Alpha(0.28))
+					matched.Children(func() {
+						led(c, s.accent)
+						ui.Text(c, locales.T("matched")).FontSize(9.5).TextColor(s.accent).SingleLine()
+					})
+				}
+				ui.Spacer(c)
+				ui.Text(c, whenLabel(e.At)).FontSize(10.5).TextColor(s.textMuted).FontFeatures("tnum")
 
-// turn is a prompt with its replies folded underneath. The prompt is
-// always visible; the work it caused opens only when the user asks.
-func (a *app) turn(c *ui.Context, s skin, entry timelineEntry) {
-	prompt := *entry.prompt
-	open := a.openTurns[prompt.Seq]
-	if open == nil {
-		open = new(bool)
-		a.openTurns[prompt.Seq] = open
-	}
-	card := ui.Column(c).Padding(14, 16).Gap(9).Radius(12)
-	s.card(card)
-	if prompt.Seq == a.highlightSeq {
-		p := card.Loop("match/"+fmt.Sprint(prompt.Seq), 1600*time.Millisecond, ui.EaseInOut)
-		b := float32(1 - math.Abs(2*float64(p)-1))
-		card.InsetShadow(0, 0, 0, 1, s.accent.Alpha(0.2+0.35*b))
-	}
-	card.Children(func() {
-		a.promptContent(c, s, prompt)
-		if len(entry.events) == 0 {
-			return
-		}
-		cb := ui.CollapsibleBase(c.Key(fmt.Sprintf("turn-%d", prompt.Seq)), open)
-		trig := cb.Trigger.Height(28).Padding(0, 10).Gap(7).Radius(999).
-			AlignItems(ui.Center).AlignSelf(ui.Start).
-			Border(1, s.hairline).InsetShadow(0, 0.5, 0, 0, s.specular)
-		hovered := trig.Hovered()
-		p := hoverProgress(trig, fmt.Sprintf("turn/%d", prompt.Seq), hovered)
-		trig.Background(s.wafer.Mix(s.waferHover, p)).
-			Border(1, s.hairline.Mix(s.hairlineHover, p))
-		trig.Children(func() {
-			ui.Icon(c, iconChevron).FontSize(10).
-				TextColor(s.textMuted.Mix(s.text, p)).
-				Rotate(90 * cb.Progress())
-			ui.Text(c, turnSummary(entry.events)).FontSize(10.5).FontWeight(500).
-				TextColor(s.textSoft.Mix(s.text, p)).SingleLine()
-		})
-		cb.Panel(func() {
-			panel := ui.Column(c).Padding(2, 0, 0, 0).Gap(8)
-			panel.Children(func() {
-				for _, row := range timelineEntries(entry.events) {
-					if len(row.events) > 1 {
-						a.toolRun(c, s, row.events)
-						continue
+				// Message-level hover actions: Copy prompt & Continue from here.
+				copyKey := "prompt/" + fmt.Sprint(e.Seq)
+				copied := a.copiedKey == copyKey
+				if hovered || copied {
+					tip := locales.T("Copy prompt")
+					if copied {
+						tip = locales.T("Copied")
 					}
-					a.event(c, s, row.events[0])
+					copyBtn := ui.Button(c.Key("copy-prompt/"+fmt.Sprint(e.Seq)), "").Size(22, 22).Padding(0).Radius(5).
+						Background(ui.Transparent).Border(1, ui.Transparent).
+						Label(tip).Tooltip(tip)
+					if copyBtn.Hovered() {
+						copyBtn.Background(s.waferHover).Border(1, s.hairline)
+					}
+					copyBtn.Children(func() {
+						if copied {
+							ui.Icon(c, iconCheck).FontSize(10.5).TextColor(s.success)
+							return
+						}
+						ui.Icon(c, iconCopy).FontSize(10.5).TextColor(s.textSoft)
+					})
+					if copyBtn.Clicked() {
+						mygo.Clipboard.WriteText(e.Text)
+						a.markCopied(copyKey)
+					}
+				}
+
+				context := a.reuseContext(e.Seq)
+				menuOpts := popoverMenuButton(s)
+				menuOpts.At, menuOpts.Self = ui.AnchorBottomEnd, ui.AnchorTopEnd
+				reuse := ui.PopoverMenuButton(c.Key("reuse/"+fmt.Sprint(e.Seq)), locales.T("Continue"), func(m *ui.Menu) {
+					a.agentChoiceMenu(m, s, func(kind string) {
+						switch {
+						case kind == sess.Agent:
+							a.reusePrompt(sess, kind, context)
+						case isMigrateTarget(kind):
+							a.migrateAndOpen(kind, e.Seq)
+						default:
+							a.reusePrompt(sess, kind, context)
+						}
+					})
+					m.Separator()
+					if m.Item(locales.T("Copy context up to here")).Chosen() {
+						mygo.Clipboard.WriteText(a.conversationMarkdown(e.Seq))
+						a.toastMsg = locales.T("Context copied to clipboard.")
+					}
+					if m.Item(locales.T("Export context up to here…")).Chosen() {
+						a.exportContext(e.Seq)
+					}
+				}, menuOpts).Height(22).Padding(0, 8).Radius(5).FontSize(11).
+					Background(ui.Transparent).Border(1, ui.Transparent).TextColor(s.textMuted).
+					Tooltip(locales.T("Continue from here: resumes the same agent, or migrates history up to this prompt to another agent")).
+					Label(locales.T("Continue from here"))
+				if hovered || reuse.Hovered() {
+					reuse.Background(s.wafer).Border(1, s.hairline).TextColor(s.textSoft)
 				}
 			})
+			a.richText(c, s, e.Text, 13.5, s.text)
 		})
 	})
 }
@@ -817,58 +913,61 @@ func turnSummary(events []Event) string {
 		parts = append(parts, plural(thoughts, "thought", "thoughts"))
 	}
 	if len(parts) == 0 {
-		return "Details"
+		return locales.T("Details")
 	}
-	return strings.Join(parts, ", ")
+	return strings.Join(parts, locales.T(", "))
 }
 
-// assistantEvent is a reply: plain prose with the agent's mark, so the
-// user's own prompts stay the raised cards on the page.
+// assistantEvent renders an agent reply as open, continuous prose directly on
+// the reading canvas, with zero card chrome and quiet hover actions.
 func (a *app) assistantEvent(c *ui.Context, s skin, e Event) {
-	body := ui.Column(c).Padding(2, 4, 2, 4).Gap(6)
+	body := ui.Column(c).Padding(8, 6, 10, 6).Gap(7)
+	hovered := body.Hovered()
 	body.Children(func() {
-		head := ui.Row(c).Gap(8).AlignItems(ui.Center)
+		head := ui.Row(c).Gap(7).AlignItems(ui.Center)
 		head.Children(func() {
-			if logo := agentLogo(a.detail.Session.Agent); logo != nil {
-				ui.Icon(c, logo).FontSize(12).TextColor(s.textMuted)
-			} else {
-				ui.Icon(c, iconSpark).FontSize(12).TextColor(s.textMuted)
+			agentGlyph(c, s, a.detail.Session.Agent, 13, 0)
+			agentLabel := a.detail.Session.AgentName
+			if agentLabel == "" {
+				agentLabel = agentName(a.detail.Session.Agent)
 			}
-			ui.Text(c, a.detail.Session.AgentName).FontSize(11).FontWeight(600).TextColor(s.textSoft).SingleLine()
+			ui.Text(c, agentLabel).FontSize(11.5).FontWeight(600).TextColor(s.text).SingleLine()
 			if e.Meta == "subagent" {
-				chip(c, s, "subagent")
+				chip(c, s, locales.T("subagent"))
 			}
 			ui.Spacer(c)
 			copyKey := "reply/" + fmt.Sprint(e.Seq)
 			copied := a.copiedKey == copyKey
-			tip := "Copy reply (Markdown)"
-			if copied {
-				tip = "Copied"
-			}
-			copy := ui.Button(c.Key("copy-reply/"+fmt.Sprint(e.Seq)), "").Size(20, 20).Padding(0).Radius(5).
-				Background(ui.Transparent).Border(1, ui.Transparent).
-				Label(tip).Tooltip(tip)
-			if copy.Hovered() {
-				copy.Background(s.ghost).Border(1, s.hairline)
-			}
-			copy.Children(func() {
+			if hovered || copied {
+				tip := locales.T("Copy reply (Markdown)")
 				if copied {
-					ui.Icon(c, iconCheck).FontSize(10).TextColor(s.success)
-					return
+					tip = locales.T("Copied")
 				}
-				ui.Icon(c, iconCopy).FontSize(10).TextColor(s.textMuted)
-			})
-			if copy.Clicked() {
-				mygo.Clipboard.WriteText(e.Text)
-				a.markCopied(copyKey)
+				copyBtn := ui.Button(c.Key("copy-reply/"+fmt.Sprint(e.Seq)), "").Size(22, 22).Padding(0).Radius(5).
+					Background(ui.Transparent).Border(1, ui.Transparent).
+					Label(tip).Tooltip(tip)
+				if copyBtn.Hovered() {
+					copyBtn.Background(s.ghost).Border(1, s.hairline)
+				}
+				copyBtn.Children(func() {
+					if copied {
+						ui.Icon(c, iconCheck).FontSize(10.5).TextColor(s.success)
+						return
+					}
+					ui.Icon(c, iconCopy).FontSize(10.5).TextColor(s.textSoft)
+				})
+				if copyBtn.Clicked() {
+					mygo.Clipboard.WriteText(e.Text)
+					a.markCopied(copyKey)
+				}
 			}
-			ui.Text(c, clock(e.At)).FontSize(10).TextColor(s.textMuted).FontFeatures("tnum")
+			ui.Text(c, clock(e.At)).FontSize(10.5).TextColor(s.textMuted).FontFeatures("tnum")
 		})
-		a.markdownEvent(c, s, e, 12.5, s.textSoft)
+		a.markdownEvent(c, s, e, 13, s.text.Mix(s.textSoft, 0.12))
 	})
 }
 
-// thinkingEvent is a reply's reasoning, folded away into one quiet line.
+// thinkingEvent is a reply's reasoning, folded into a quiet collapsible module.
 func (a *app) thinkingEvent(c *ui.Context, s skin, e Event) {
 	open := a.openTools[e.Seq]
 	if open == nil {
@@ -876,53 +975,41 @@ func (a *app) thinkingEvent(c *ui.Context, s skin, e Event) {
 		a.openTools[e.Seq] = open
 	}
 	cb := ui.CollapsibleBase(c.Key(fmt.Sprintf("thinking-%d", e.Seq)), open)
-	trig := cb.Trigger.Height(26).Padding(2, 8).Gap(7).Radius(7)
-	if trig.Hovered() {
-		trig.Background(s.ghost)
+	trig := cb.Trigger.Height(28).Padding(0, 10).Gap(7).Radius(7).AlignItems(ui.Center).
+		Border(1, ui.Transparent)
+	if trig.Hovered() || *open {
+		trig.Background(s.well).Border(1, s.hairline)
 	}
 	trig.Children(func() {
 		ui.Icon(c, iconChevron).FontSize(10).TextColor(s.textMuted).Rotate(90 * cb.Progress())
 		ui.Icon(c, iconSpark).FontSize(11).TextColor(s.textMuted)
-		eyebrowText(c, s, "Thinking")
+		ui.Text(c, locales.T("Thinking")).FontSize(11).FontWeight(500).TextColor(s.textMuted).SingleLine()
 		ui.Spacer(c)
-		ui.Text(c, clock(e.At)).FontSize(9.5).TextColor(s.textMuted).FontFeatures("tnum")
+		ui.Text(c, clock(e.At)).FontSize(10).TextColor(s.textMuted).FontFeatures("tnum")
 	})
 	cb.Panel(func() {
-		ui.Column(c).Padding(0, 8, 10, 26).Children(func() {
-			ui.Text(c, e.Text).FontSize(11.5).LineHeight(1.55).TextColor(s.textMuted)
+		ui.Column(c).Padding(8, 12, 10, 26).Children(func() {
+			ui.Text(c, e.Text).FontSize(12).LineHeight(1.6).TextColor(s.textMuted)
 		})
 	})
 }
 
 // toolRunMin is how many consecutive operations become one folded ledger
-// entry, so a long agent loop does not fill the timeline with single rows.
+// entry, so a long agent loop does not flood the reading flow.
 const toolRunMin = 4
 
-// timelineEntry is one row of the timeline: a single event, a run of
-// consecutive operations folded together, or a prompt with its replies.
+// timelineEntry is one row of the timeline: a single event or a run of
+// consecutive operations folded together.
 type timelineEntry struct {
 	seq    int
 	prompt *Event
 	events []Event
 }
 
-// timelineRows groups a prompt with everything the agent did in response;
-// filtered views keep their flat rows.
+// timelineRows builds the continuous conversation timeline, folding runs of
+// consecutive tool operations into compact expandable groups.
 func (a *app) timelineRows(events []Event) []timelineEntry {
-	if a.filter != 0 {
-		return timelineEntries(events)
-	}
-	hasPrompt := false
-	for _, e := range events {
-		if e.Kind == KindPrompt {
-			hasPrompt = true
-			break
-		}
-	}
-	if !hasPrompt {
-		return timelineEntries(events)
-	}
-	return conversationTurns(events)
+	return timelineEntries(events)
 }
 
 // conversationTurns binds each prompt to the replies, thoughts and
@@ -961,7 +1048,11 @@ func timelineEntries(events []Event) []timelineEntry {
 				continue
 			}
 		}
-		out = append(out, timelineEntry{seq: events[i].Seq, events: events[i : i+1]})
+		entry := timelineEntry{seq: events[i].Seq, events: events[i : i+1]}
+		if events[i].Kind == KindPrompt {
+			entry.prompt = &events[i]
+		}
+		out = append(out, entry)
 		i++
 	}
 	return out
@@ -976,25 +1067,30 @@ func (a *app) toolRun(c *ui.Context, s skin, events []Event) {
 		open = new(bool)
 		a.openRuns[first.Seq] = open
 	}
-	cb := ui.CollapsibleBase(c.Key(fmt.Sprintf("run-%d", first.Seq)), open)
-	trig := cb.Trigger.Height(28).Padding(2, 8).Gap(8).Radius(7)
-	if trig.Hovered() {
-		trig.Background(s.ghost)
-	}
-	trig.Children(func() {
-		ui.Icon(c, iconChevron).FontSize(10).TextColor(s.textMuted).Rotate(90 * cb.Progress())
-		ui.Icon(c, iconList).FontSize(12).TextColor(s.textMuted)
-		ui.Text(c, fmt.Sprintf("%d operations", len(events))).
-			FontSize(10.5).Bold().TextColor(s.textSoft).SingleLine()
-		ui.Text(c, toolRunSummary(events)).Font("monospace").FontSize(10.5).
-			TextColor(s.textMuted).Grow(1).SingleLine()
-		led(c, toolRunStatus(s, events))
-	})
-	cb.Panel(func() {
-		ui.Column(c).Padding(2, 4, 2, 16).Gap(2).Children(func() {
-			for _, e := range events {
-				a.toolEvent(c, s, e)
-			}
+	box := ui.Column(c).Radius(7).Border(1, s.hairline).Background(s.well)
+	box.Children(func() {
+		cb := ui.CollapsibleBase(c.Key(fmt.Sprintf("run-%d", first.Seq)), open)
+		trig := cb.Trigger.Height(30).Padding(0, 10).Gap(8).Radius(7).AlignItems(ui.Center)
+		if trig.Hovered() {
+			trig.Background(s.ghost)
+		}
+		trig.Children(func() {
+			ui.Icon(c, iconChevron).FontSize(10).TextColor(s.textMuted).Rotate(90 * cb.Progress())
+			ui.Icon(c, iconList).FontSize(12).TextColor(s.textMuted)
+			ui.Text(c, locales.Tf("%d operations", len(events))).
+				FontSize(11).FontWeight(600).TextColor(s.textSoft).SingleLine()
+			ui.Text(c, toolRunSummary(events)).Font("monospace").FontSize(10.5).
+				TextColor(s.textMuted).Grow(1).SingleLine()
+			led(c, toolRunStatus(s, events))
+		})
+		cb.Panel(func() {
+			ui.Column(c).Padding(4, 6, 6, 14).Gap(2).
+				BorderWidth(1, 0, 0, 0).BorderColor(s.hairline).
+				Children(func() {
+					for _, e := range events {
+						a.toolEvent(c, s, e)
+					}
+				})
 		})
 	})
 }
@@ -1005,7 +1101,7 @@ func toolRunSummary(events []Event) string {
 	for _, e := range events {
 		name := e.Tool
 		if name == "" {
-			name = "tool"
+			name = locales.T("tool")
 		}
 		if seen[name] {
 			continue
@@ -1015,7 +1111,7 @@ func toolRunSummary(events []Event) string {
 			names = append(names, name)
 		}
 	}
-	summary := strings.Join(names, ", ")
+	summary := strings.Join(names, locales.T(", "))
 	if extra := len(seen) - len(names); extra > 0 {
 		summary += fmt.Sprintf(" +%d", extra)
 	}
@@ -1042,8 +1138,8 @@ func toolRunStatus(s skin, events []Event) ui.Color {
 	return s.success
 }
 
-// toolEvent is one operation: a dense ledger line, expanded only when the
-// user asks for the arguments or the output.
+// toolEvent is one operation: a compact collapsible module showing tool name,
+// summary/file reference, and status dot; expands to inspect arguments/output.
 func (a *app) toolEvent(c *ui.Context, s skin, e Event) {
 	open := a.openTools[e.Seq]
 	if open == nil {
@@ -1058,28 +1154,29 @@ func (a *app) toolEvent(c *ui.Context, s skin, e Event) {
 		statusColor = s.danger
 	}
 	cb := ui.CollapsibleBase(c.Key(fmt.Sprintf("tool-%d", e.Seq)), open)
-	trig := cb.Trigger.Height(28).Padding(2, 8).Gap(8).Radius(7)
+	trig := cb.Trigger.Height(29).Padding(0, 10).Gap(8).Radius(7).AlignItems(ui.Center).
+		Border(1, s.hairline).Background(s.well)
 	if trig.Hovered() {
-		trig.Background(s.ghost)
+		trig.Background(s.waferHover)
 	}
 	trig.Children(func() {
 		toolName := e.Tool
 		if toolName == "" {
-			toolName = "tool"
+			toolName = locales.T("tool")
 		}
 		ui.Icon(c, toolIcon(e.Tool)).FontSize(12).TextColor(s.textMuted)
-		ui.Text(c, toolName).Font("monospace").FontSize(10.5).Bold().TextColor(s.textSoft).SingleLine()
+		ui.Text(c, toolName).Font("monospace").FontSize(11).FontWeight(600).TextColor(s.textSoft).SingleLine()
 		ui.Text(c, e.Summary).Font("monospace").FontSize(10.5).TextColor(s.textMuted).Grow(1).SingleLine()
 		led(c, statusColor)
 		ui.Icon(c, iconChevron).FontSize(10).TextColor(s.textMuted).Rotate(90 * cb.Progress())
 	})
 	cb.Panel(func() {
-		body := ui.Column(c).Padding(2, 8, 10, 30).Gap(10)
+		body := ui.Column(c).Padding(8, 12, 10, 26).Gap(10)
 		body.Children(func() {
 			a.toolSection(c, s, "Arguments", e.Input)
 			a.toolSection(c, s, "Output", e.Output)
 			if e.Input == "" && e.Output == "" {
-				ui.Text(c, "No arguments or output recorded.").FontSize(11).TextColor(s.textMuted)
+				ui.Text(c, locales.T("No arguments or output recorded.")).FontSize(11).TextColor(s.textMuted)
 			}
 		})
 	})
@@ -1093,18 +1190,19 @@ func (a *app) outputEvent(c *ui.Context, s skin, e Event) {
 		a.openTools[e.Seq] = open
 	}
 	cb := ui.CollapsibleBase(c.Key(fmt.Sprintf("output-%d", e.Seq)), open)
-	trig := cb.Trigger.Height(28).Padding(2, 8).Gap(8).Radius(7)
+	trig := cb.Trigger.Height(29).Padding(0, 10).Gap(8).Radius(7).AlignItems(ui.Center).
+		Border(1, s.hairline).Background(s.well)
 	if trig.Hovered() {
-		trig.Background(s.ghost)
+		trig.Background(s.waferHover)
 	}
 	trig.Children(func() {
 		ui.Icon(c, iconFile).FontSize(12).TextColor(s.textMuted)
-		ui.Text(c, "output").Font("monospace").FontSize(10.5).Bold().TextColor(s.textSoft).SingleLine()
+		ui.Text(c, locales.T("output")).Font("monospace").FontSize(11).FontWeight(600).TextColor(s.textSoft).SingleLine()
 		ui.Text(c, oneLine(e.Output)).Font("monospace").FontSize(10.5).TextColor(s.textMuted).Grow(1).SingleLine()
 		ui.Icon(c, iconChevron).FontSize(10).TextColor(s.textMuted).Rotate(90 * cb.Progress())
 	})
 	cb.Panel(func() {
-		ui.Column(c).Padding(2, 8, 10, 30).Children(func() {
+		ui.Column(c).Padding(8, 12, 10, 26).Children(func() {
 			a.codeWell(c, s, e.Output)
 		})
 	})
@@ -1128,17 +1226,14 @@ func (a *app) richText(c *ui.Context, s skin, text string, size float32, color u
 			if strings.TrimSpace(body) == "" {
 				continue
 			}
-			code := ui.Text(c, body).Font("monospace").FontSize(11).FontFeatures("tnum").
-				LineHeight(1.5).TextColor(s.textSoft).Padding(9, 11).Radius(8)
-			s.sunk(code)
-			code.MaxLines(48)
+			a.codeWell(c, s, body)
 			continue
 		}
 		part = strings.Trim(part, "\n")
 		if strings.TrimSpace(part) == "" {
 			continue
 		}
-		ui.Text(c, part).FontSize(size).LineHeight(1.6).TextColor(color)
+		ui.Text(c, part).FontSize(size).LineHeight(1.62).TextColor(color)
 	}
 }
 
@@ -1148,8 +1243,8 @@ func (a *app) codeWell(c *ui.Context, s skin, text string) {
 	if strings.TrimSpace(text) == "" {
 		return
 	}
-	e := ui.Text(c, text).Font("monospace").FontSize(11).LineHeight(1.5).
-		TextColor(s.textSoft).Padding(9, 11).Radius(8).MaxLines(60)
+	e := ui.Text(c, text).Font("monospace").FontSize(11.5).LineHeight(1.52).
+		TextColor(s.textSoft).Padding(10, 12).Radius(7).MaxLines(60)
 	s.sunk(e)
 	e.Border(1, s.hairline)
 }
@@ -1163,23 +1258,23 @@ func (a *app) toolSection(c *ui.Context, s skin, label, text string) {
 	sec.Children(func() {
 		head := ui.Row(c).Gap(8).AlignItems(ui.Center)
 		head.Children(func() {
+			label := locales.T(label)
 			eyebrowText(c, s, label)
 			ui.Spacer(c)
-			copy := ui.Button(c, "").Size(22, 22).Padding(0).Radius(5).
-				Background(ui.Transparent).Border(1, ui.Transparent).Label("Copy " + strings.ToLower(label)).Tooltip("Copy")
-			if copy.Hovered() {
-				copy.Background(s.ghost).Border(1, s.hairline)
+			copyBtn := ui.Button(c, "").Size(22, 22).Padding(0).Radius(5).
+				Background(ui.Transparent).Border(1, ui.Transparent).
+				Label(locales.Tf("Copy %s", strings.ToLower(label))).Tooltip(locales.T("Copy"))
+			if copyBtn.Hovered() {
+				copyBtn.Background(s.ghost).Border(1, s.hairline)
 			}
-			copy.Children(func() {
+			copyBtn.Children(func() {
 				ui.Icon(c, iconCopy).FontSize(11).TextColor(s.textMuted)
 			})
-			if copy.Clicked() {
+			if copyBtn.Clicked() {
 				mygo.Clipboard.WriteText(text)
 			}
 		})
-		well := ui.Text(c, text).Font("monospace").FontSize(11).LineHeight(1.5).
-			TextColor(s.textSoft).Padding(9, 11).Radius(7).MaxLines(40)
-		s.sunk(well)
+		a.codeWell(c, s, text)
 	})
 }
 
@@ -1205,12 +1300,12 @@ func (a *app) emptyTimeline(c *ui.Context, s skin) {
 	ui.Column(c).Padding(24, 4).Gap(4).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconInfo).FontSize(12).TextColor(s.textMuted)
-			ui.Text(c, "Nothing here yet.").FontSize(13).Bold()
+			ui.Text(c, locales.T("Nothing here yet.")).FontSize(13).Bold()
 		})
 		if len(a.detail.Events) == 0 {
-			ui.Text(c, "This session recorded no messages.").FontSize(11.5).TextColor(s.textMuted)
+			ui.Text(c, locales.T("This session recorded no messages.")).FontSize(11.5).TextColor(s.textMuted)
 		} else {
-			ui.Text(c, "Switch the filter to see the rest of the conversation.").FontSize(11.5).TextColor(s.textMuted)
+			ui.Text(c, locales.T("Switch the filter to see the rest of the conversation.")).FontSize(11.5).TextColor(s.textMuted)
 		}
 	})
 }

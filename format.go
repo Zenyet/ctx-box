@@ -4,13 +4,28 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/egoist/mygo/i18n"
+
+	"ctx-box/locales"
 )
 
 func plural(n int, one, many string) string {
-	if n == 1 {
-		return fmt.Sprintf("%d %s", n, one)
+	return locales.Tn(n, "%d "+one, "%d "+many)
+}
+
+func shortDate(at time.Time) string {
+	if locales.Chinese() {
+		return i18n.FormatDate(i18n.Locale(), at, i18n.DateOptions{Skeleton: "MMMd"})
 	}
-	return fmt.Sprintf("%d %s", n, many)
+	return at.Format("Jan 2")
+}
+
+func longDate(at time.Time) string {
+	if locales.Chinese() {
+		return i18n.FormatDate(i18n.Locale(), at, i18n.DateOptions{Skeleton: "yMMMd"})
+	}
+	return at.Format("Jan 2, 2006")
 }
 
 func formatBytes(n int64) string {
@@ -69,14 +84,17 @@ func whenLabel(at time.Time) string {
 		return at.Format("15:04")
 	}
 	if y == ny {
-		return at.Format("Jan 2")
+		return shortDate(at)
 	}
-	return at.Format("Jan 2, 2006")
+	return longDate(at)
 }
 
 func dateTime(at time.Time) string {
 	if at.IsZero() {
 		return "—"
+	}
+	if locales.Chinese() {
+		return i18n.FormatDate(i18n.Locale(), at, i18n.DateOptions{Skeleton: "MMMdjm"})
 	}
 	return at.Format("Jan 2, 15:04")
 }
@@ -88,15 +106,15 @@ func relTime(at time.Time) string {
 	d := time.Since(at)
 	switch {
 	case d < 45*time.Second:
-		return "just now"
+		return locales.T("just now")
 	case d < time.Hour:
-		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+		return locales.Tf("%dm ago", int(d.Minutes()))
 	case d < 24*time.Hour:
-		return fmt.Sprintf("%dh ago", int(d.Hours()))
+		return locales.Tf("%dh ago", int(d.Hours()))
 	case d < 7*24*time.Hour:
-		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+		return locales.Tf("%dd ago", int(d.Hours()/24))
 	}
-	return at.Format("Jan 2")
+	return shortDate(at)
 }
 
 func spanLabel(start, end time.Time) string {
@@ -105,17 +123,17 @@ func spanLabel(start, end time.Time) string {
 	}
 	d := end.Sub(start)
 	if d < time.Minute {
-		return "<1m"
+		return locales.T("<1m")
 	}
 	if d < time.Hour {
-		return fmt.Sprintf("%dm", int(d.Minutes()))
+		return locales.Tf("%dm", int(d.Minutes()))
 	}
 	h := int(d.Hours())
 	m := int(d.Minutes()) % 60
 	if h > 24 {
-		return fmt.Sprintf("%dd %dh", h/24, h%24)
+		return locales.Tf("%dd %dh", h/24, h%24)
 	}
-	return fmt.Sprintf("%dh %02dm", h, m)
+	return locales.Tf("%dh %02dm", h, m)
 }
 
 func cwdName(p string) string {

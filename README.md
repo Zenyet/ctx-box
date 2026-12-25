@@ -19,6 +19,7 @@
 - **终端集成**：在系统设置里选择终端（Terminal、iTerm、Warp 等），一键在会话所在项目目录打开对应 CLI。
 - **安全删除**：删除前先打包备份到数据目录的 `backups/`，再移入废纸篓。
 - **外观**：Obsidian / Silver / 跟随系统三套材质主题。
+- **界面语言**：English / 简体中文，默认跟随系统，可在设置中切换。
 - **可观测性**：Prometheus 指标、OTLP trace、JSON 日志、pprof，全部只监听 `127.0.0.1`。
 
 ## 支持的 agent
@@ -144,3 +145,4 @@ open http://localhost:3000                # Grafana, admin/admin
 | `auth.go` | 本机登录状态检测（不读取密钥值） |
 | `obs*.go` | 指标、trace、日志 |
 | `theme.go` / `icons.go` | 材质主题与图标 |
+| `locales/` | 界面文案翻译（English / 简体中文） |

@@ -86,6 +86,7 @@ type Settings struct {
 	Theme    string    `json:"theme"`
 	Terminal string    `json:"terminal,omitempty"`
 	LastScan time.Time `json:"lastScan"`
+	Starred  []string  `json:"starred,omitempty"`
 }
 
 // ScanProgress is sent to the page while a scan runs.

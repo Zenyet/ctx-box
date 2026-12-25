@@ -7,6 +7,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
+
+	"ctx-box/locales"
 )
 
 // scanModal confirms which agents to read, the first time and on a rescan.
@@ -17,23 +19,23 @@ func (a *app) scanModal(c *ui.Context, s skin) {
 	firstRun := !a.state.Settings.Scanned
 	ui.DialogBase(c, &a.scanOpen, func(backdrop, panel ui.Element) {
 		backdrop.Background(s.scrim())
-		panel.Width(680).MaxWidthPercent(94).Padding(22).Gap(14).Radius(16).Clip().Label("Scan your agents")
+		panel.Width(680).MaxWidthPercent(94).Padding(22).Gap(14).Radius(16).Clip().Label(locales.T("Scan your agents"))
 		a.dialogSurface(panel, s)
 		panel.Children(func() {
 			head := ui.Row(c).Gap(16).AlignItems(ui.Start)
 			head.Children(func() {
 				ui.Column(c).Gap(4).Grow(1).Children(func() {
-					label := "Sources"
+					label := locales.T("Sources")
 					if firstRun {
-						label = "First run"
+						label = locales.T("First run")
 					}
 					eyebrowText(c, s, label)
-					ui.Text(c, "Scan your agents").FontSize(21).Bold().LetterSpacing(-0.5)
-					ui.Text(c, "ctx-box reads local session files to build a searchable archive of questions and operations. It never uploads anything.").
+					ui.Text(c, locales.T("Scan your agents")).FontSize(21).Bold().LetterSpacing(-0.5)
+					ui.Text(c, locales.T("ctx-box reads local session files to build a searchable archive of questions and operations. It never uploads anything.")).
 						FontSize(12).TextColor(s.textSoft).LineHeight(1.55)
 				})
 				if !firstRun {
-					if iconButton(c, s, "scan-close", iconClose, "Close") {
+					if iconButton(c, s, "scan-close", iconClose, locales.T("Close")) {
 						a.scanOpen = false
 					}
 				}
@@ -56,7 +58,7 @@ func (a *app) scanModal(c *ui.Context, s skin) {
 						a.sourceRow(c, s, src)
 					}
 					if len(a.sources) == 0 {
-						ui.Text(c, "Looking for known agent stores…").FontSize(12).TextColor(s.textMuted).Padding(8)
+						ui.Text(c, locales.T("Looking for known agent stores…")).FontSize(12).TextColor(s.textMuted).Padding(8)
 					}
 				})
 			})
@@ -64,7 +66,7 @@ func (a *app) scanModal(c *ui.Context, s skin) {
 			if len(a.foundSources()) == 0 && !a.scanning {
 				note := ui.Column(c).Padding(9, 12).Radius(8).Background(s.wafer.Alpha(0.6)).Border(1, s.hairline)
 				note.Children(func() {
-					ui.Text(c, "No supported agent stores were found. Sessions appear here once an agent has written one on this machine.").
+					ui.Text(c, locales.T("No supported agent stores were found. Sessions appear here once an agent has written one on this machine.")).
 						FontSize(11.5).TextColor(s.textSoft).LineHeight(1.5)
 				})
 			}
@@ -72,7 +74,7 @@ func (a *app) scanModal(c *ui.Context, s skin) {
 			foot := ui.Column(c).Gap(10).Padding(14, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(s.hairline)
 			foot.Children(func() {
 				count, sessions, bytes := a.scanTotals()
-				summary := fmt.Sprintf("%d %s, %s, %s", count, pluralNoun(count, "agent", "agents"), plural(sessions, "session", "sessions"), formatBytes(bytes))
+				summary := locales.Tf("%d %s, %s, %s", count, pluralNoun(count, locales.T("agent"), locales.T("agents")), plural(sessions, "session", "sessions"), formatBytes(bytes))
 				ui.Text(c, summary).FontSize(11.5).TextColor(s.text).FontFeatures("tnum")
 
 				if a.scanning {
@@ -80,30 +82,30 @@ func (a *app) scanModal(c *ui.Context, s skin) {
 					if a.progress.Total > 0 {
 						pct = float64(a.progress.Done) / float64(a.progress.Total)
 					}
-					ui.Progress(c, pct).Label("Indexing sessions")
+					ui.Progress(c, pct).Label(locales.T("Indexing sessions"))
 					current := a.progress.Current
 					line := fmt.Sprintf("%s — %s", a.progress.Name, current)
 					if a.progress.Phase == "done" {
-						line = "Finishing…"
+						line = locales.T("Finishing…")
 					}
 					ui.Text(c, line).FontSize(10.5).TextColor(s.textMuted).SingleLine()
 				} else {
-					ui.Text(c, "You can change sources later.").FontSize(11).TextColor(s.textMuted)
+					ui.Text(c, locales.T("You can change sources later.")).FontSize(11).TextColor(s.textMuted)
 				}
 
 				actions := ui.Row(c).Gap(8).Justify(ui.End)
 				actions.Children(func() {
 					if !firstRun {
-						if ui.Button(c, "Cancel").Height(30).Padding(0, 13).Radius(8).Clicked() {
+						if ui.Button(c, locales.T("Cancel")).Height(30).Padding(0, 13).Radius(8).Clicked() {
 							a.scanOpen = false
 						}
 					}
-					label := "Scan & build archive"
+					label := locales.T("Scan & build archive")
 					if !firstRun {
-						label = "Rescan selected"
+						label = locales.T("Rescan selected")
 					}
 					if a.scanning {
-						label = fmt.Sprintf("Indexing %d%%", progressPercent(a.progress))
+						label = locales.Tf("Indexing %d%%", progressPercent(a.progress))
 					}
 					btn := ui.PrimaryButton(c, label).Height(30).Padding(0, 15).Radius(8).
 						Disabled(a.scanning || count == 0)
@@ -216,12 +218,12 @@ func (a *app) sourceContent(c *ui.Context, s skin, src SourceInfo, chosen bool) 
 		line.Children(func() {
 			ui.Text(c, src.Name).FontSize(12.5).FontWeight(550).TextColor(s.text).SingleLine()
 			if !src.Found {
-				chip(c, s, "Not found")
+				chip(c, s, locales.T("Not found"))
 			}
 		})
 		path := src.Root
 		if !src.Found {
-			path = src.Note
+			path = locales.T(src.Note)
 		}
 		ui.Text(c, path).Font("monospace").FontSize(10.5).TextColor(s.textMuted).SingleLine()
 	})
@@ -268,16 +270,16 @@ func (a *app) searchResults(c *ui.Context, s skin, titleH float32) {
 	}
 
 	panel := ui.Column(c).Absolute().Left(left).Top(top).
-		Width(width).Radius(13).Clip().Label("Prompt search results")
+		Width(width).Radius(13).Clip().Label(locales.T("Prompt search results"))
 	s.popover(panel)
 	panel.Children(func() {
 		head := ui.Row(c).Height(28).Padding(0, 12).Gap(8).AlignItems(ui.Center).
 			BorderWidth(0, 0, 1, 0).BorderColor(s.hairline)
 		head.Children(func() {
-			label := "RECENT"
+			label := locales.T("RECENT")
 			count := len(a.state.Sessions)
 			if query != "" {
-				label = "MATCHES"
+				label = locales.T("MATCHES")
 				count = len(a.paletteHits)
 			}
 			eyebrowText(c, s, label)
@@ -303,12 +305,12 @@ func (a *app) searchResults(c *ui.Context, s skin, titleH float32) {
 						})
 					}
 					if len(a.state.Sessions) == 0 {
-						emptySearch(c, s, "No sessions indexed yet.", "Scan your agents to build the archive.")
+						emptySearch(c, s, locales.T("No sessions indexed yet."), locales.T("Scan your agents to build the archive."))
 					}
 				case len(query) < 2:
-					emptySearch(c, s, "Keep typing…", "Two characters search every prompt in the archive.")
+					emptySearch(c, s, locales.T("Keep typing…"), locales.T("Two characters search every prompt in the archive."))
 				case len(a.paletteHits) == 0:
-					emptySearch(c, s, "No prompts match “"+query+"”.", "Try a shorter phrase or the session title.")
+					emptySearch(c, s, locales.Tf("No prompts match “%s”.", query), locales.T("Try a shorter phrase or the session title."))
 				default:
 					for _, hit := range a.paletteHits {
 						hit := hit
@@ -326,9 +328,9 @@ func (a *app) searchResults(c *ui.Context, s skin, titleH float32) {
 				BorderWidth(1, 0, 0, 0).BorderColor(s.hairline)
 			foot.Children(func() {
 				ui.Text(c, "↵").Font("monospace").FontSize(9.5).TextColor(s.textMuted)
-				ui.Text(c, "opens the first match").FontSize(10).TextColor(s.textMuted)
+				ui.Text(c, locales.T("opens the first match")).FontSize(10).TextColor(s.textMuted)
 				ui.Spacer(c)
-				ui.Text(c, "esc closes").FontSize(10).TextColor(s.textMuted)
+				ui.Text(c, locales.T("esc closes")).FontSize(10).TextColor(s.textMuted)
 			})
 		}
 	})
@@ -344,7 +346,7 @@ func emptySearch(c *ui.Context, s skin, title, body string) {
 
 func (a *app) searchRow(c *ui.Context, s skin, kind, title, sub, when string, open func()) {
 	if title == "" {
-		title = "Untitled session"
+		title = locales.T("Untitled session")
 	}
 	row := ui.ButtonBase(c.Key("search/"+kind+"/"+title)).
 		Height(46).Padding(0, 8).Gap(10).Radius(8).
@@ -377,23 +379,23 @@ func (a *app) authPreviewModal(c *ui.Context, s skin) {
 	}
 	ui.DialogBase(c, &a.authPreviewOpen, func(backdrop, panel ui.Element) {
 		backdrop.Background(s.scrim())
-		panel.Width(680).MaxWidthPercent(94).Padding(22).Gap(14).Radius(16).Clip().Label("Auth file preview")
+		panel.Width(680).MaxWidthPercent(94).Padding(22).Gap(14).Radius(16).Clip().Label(locales.T("Auth file preview"))
 		a.dialogSurface(panel, s)
 		panel.Children(func() {
 			head := ui.Row(c).Gap(16).AlignItems(ui.Start)
 			head.Children(func() {
 				ui.Column(c).Gap(4).Grow(1).Children(func() {
-					eyebrowText(c, s, "AUTH FILE")
+					eyebrowText(c, s, locales.T("AUTH FILE"))
 					ui.Text(c, a.authPreviewTitle).FontSize(18).Bold().LetterSpacing(-0.4)
 					path := a.authPreviewPath
 					if path == "" {
-						path = "No local file"
+						path = locales.T("No local file")
 					} else {
 						path = shortHome(path)
 					}
 					ui.Text(c, path).Font("monospace").FontSize(10.5).TextColor(s.textMuted).SingleLine()
 				})
-				if iconButton(c, s, "auth-preview-close", iconClose, "Close") {
+				if iconButton(c, s, "auth-preview-close", iconClose, locales.T("Close")) {
 					a.authPreviewOpen = false
 				}
 			})
@@ -417,19 +419,19 @@ func (a *app) authPreviewModal(c *ui.Context, s skin) {
 			foot := ui.Row(c).Gap(8).Padding(14, 0, 0, 0).
 				BorderWidth(1, 0, 0, 0).BorderColor(s.hairline)
 			foot.Children(func() {
-				ui.Text(c, "Secrets are masked here.").FontSize(10.5).TextColor(s.textMuted).Grow(1)
+				ui.Text(c, locales.T("Secrets are masked here.")).FontSize(10.5).TextColor(s.textMuted).Grow(1)
 				if a.authPreviewPath != "" {
-					if ui.Button(c, "Open raw file").Height(28).Padding(0, 12).Radius(7).Clicked() {
+					if ui.Button(c, locales.T("Open raw file")).Height(28).Padding(0, 12).Radius(7).Clicked() {
 						if err := mygo.Shell.OpenPath(a.authPreviewPath); err != nil {
 							a.toastMsg = err.Error()
 						}
 					}
 				}
-				if ui.Button(c, "Close").Height(28).Padding(0, 12).Radius(7).Clicked() {
+				if ui.Button(c, locales.T("Close")).Height(28).Padding(0, 12).Radius(7).Clicked() {
 					a.authPreviewOpen = false
 				}
 			})
-			ui.Text(c, "The raw file may contain live tokens; it opens outside ctx-box.").
+			ui.Text(c, locales.T("The raw file may contain live tokens; it opens outside ctx-box.")).
 				FontSize(10).TextColor(s.textMuted)
 		})
 	})

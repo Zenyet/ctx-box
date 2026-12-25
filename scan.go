@@ -17,6 +17,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"go.opentelemetry.io/otel/attribute"
+
+	"ctx-box/locales"
 )
 
 type cacheEntry struct {
@@ -164,7 +166,7 @@ func (l *Library) Scan(ctx context.Context, kinds []string, progress func(ScanPr
 	l.ensure()
 	if l.scanning {
 		l.mu.Unlock()
-		return AppState{}, errors.New("a scan is already running")
+		return AppState{}, errors.New(locales.T("a scan is already running"))
 	}
 	l.scanning = true
 	l.settings.Enabled = kinds
@@ -388,7 +390,7 @@ func readSession(ctx context.Context, ref sessionRef) (out parsed, err error) {
 	}()
 	a := agentByKind(ref.Kind)
 	if a == nil || a.Parse == nil {
-		err = fmt.Errorf("unsupported agent %q", ref.Kind)
+		err = fmt.Errorf(locales.T("unsupported agent %q"), ref.Kind)
 		return parsed{}, err
 	}
 	out, err = a.Parse(ref, false)
@@ -446,7 +448,7 @@ func (l *Library) Detail(id string) (detail SessionDetail, err error) {
 	}
 	l.mu.Unlock()
 	if !ok {
-		return SessionDetail{}, fmt.Errorf("session %q is not in the library", id)
+		return SessionDetail{}, fmt.Errorf(locales.T("session %q is not in the library"), id)
 	}
 	metricDetailCacheMisses.Inc()
 	detail = SessionDetail{Session: entry.Session}
@@ -642,7 +644,7 @@ func (l *Library) SaveSettings(s Settings) error {
 // Reveal shows a session's file in the file manager.
 func (l *Library) Reveal(path string) error {
 	if path == "" || !pathExists(path) {
-		return errors.New("that session file is gone")
+		return errors.New(locales.T("that session file is gone"))
 	}
 	mygo.Shell.ShowItemInFolder(path)
 	return nil
@@ -667,11 +669,11 @@ func (l *Library) Delete(id string) (err error) {
 	entry, ok := l.index[id]
 	l.mu.Unlock()
 	if !ok {
-		return fmt.Errorf("session %q is not in the library", id)
+		return fmt.Errorf(locales.T("session %q is not in the library"), id)
 	}
 	path := entry.Session.Path
 	if path == "" {
-		return errors.New("this session has no file to delete")
+		return errors.New(locales.T("this session has no file to delete"))
 	}
 	var targets []string
 	switch entry.Session.Agent {
@@ -698,7 +700,7 @@ func (l *Library) Delete(id string) (err error) {
 	}
 	if len(existing) > 0 {
 		if _, err := backupSession(id, existing); err != nil {
-			return fmt.Errorf("backup failed; nothing was deleted: %w", err)
+			return fmt.Errorf("%s: %w", locales.T("backup failed; nothing was deleted"), err)
 		}
 		for _, target := range existing {
 			if err := mygo.Shell.TrashItem(target); err != nil {
@@ -731,7 +733,7 @@ func backupSession(id string, targets []string) (string, error) {
 
 func backupSessionTo(dir, id string, targets []string) (string, error) {
 	if len(targets) == 0 {
-		return "", errors.New("nothing to back up")
+		return "", errors.New(locales.T("nothing to back up"))
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
